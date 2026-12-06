@@ -86,7 +86,7 @@ These are noted on project pages where relevant. The external repositories were 
 - Repository-hygiene issues that should not be published in detail were reported to the owner privately.
 
 ## Writing
-Four notes, each derived from source or committed results and labelled with its basis. There are no invented posts. The ClickFix threat report is linked as an external security report.
+The Writing section was removed at the owner's request: the index, the four notes (ChaCha20, ray marching, censface-cpp pipeline, TD3) and the link to the ClickFix threat report. They are recoverable from git history.
 
 ## Removed from the old site
 The removed items are still in git history:
@@ -99,4 +99,8 @@ The removed items are still in git history:
 
 ## Site format
 - The site was first produced by a generator (`scripts/build.mjs` reading `content/*.json`). At the owner's request it is now plain hand-edited HTML: the generator and `content/` were removed, and the generated pages became the source. They are recoverable from commit 28e3a04.
-- Look: black background, green monospace text, one centred column. The header, nav, breadcrumbs, page titles and footer are centred; paragraphs and lists are left-aligned inside the column for readability.
+- Look (redesigned December 2026 from the owner's mockup): monochrome terminal dashboard. Near-black background, grey and white system monospace text, hairline rules and boxed cards. No web font: the CSP has no `font-src`, and Google Fonts were removed earlier.
+- Homepage: one row per directory (`01 / Systems` … `09 / Index`) with its count, and a strip of cards that scrolls sideways when a row has more cards than fit. Part of the next card always shows at the edge. Three cards are in view on desktops, two on tablets and laptops, one on phones. "Recently updated" is kept below the rows, although the mockup did not show it.
+- Lists on other pages (categories, projects, experiments, research, resumes) use the same boxes in a wrapping grid. Text pages keep an 80-character measure.
+- Keyboard, modelled on the niri window manager (`assets/js/keys.js`): on the homepage ↑↓/jk move between rows and ←→/hl between cards, each row remembers its focused card, Enter opens, `/` searches and Esc clears the search. On list pages the arrows move between boxes by position. On text pages j/k scroll and g/G jump to the top or end. Esc goes up one breadcrumb level. Nothing is focused on load, the Tab order is unchanged, and keys typed into a form field or pressed with Ctrl, Alt or Meta are never captured.
+- The key-hint bar at the bottom is added by the script, so it never shows without JavaScript. It is hidden on touch screens unless a keyboard opens search.

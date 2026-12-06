@@ -16,45 +16,111 @@
 <meta property="og:url" content="https://xerfzy.github.io/">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./assets/css/site.css">
+<script src="./assets/js/keys.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-<h1><a href="./" aria-current="page">xerf</a></h1>
-<p class="tagline">KISP — Keep It Secure, Performant.</p>
-<nav class="main" aria-label="Main"><p>[&nbsp;<a href="./projects/">Projects</a>&nbsp;| <a href="./experiments/">Experiments</a>&nbsp;| <a href="./writing/">Writing</a>&nbsp;| <a href="./about/">About</a>&nbsp;| <a href="./resumes/">Resumes</a>&nbsp;]</p></nav>
+<h1 class="site"><a href="./" aria-current="page">xerf — <abbr title="Keep It Secure, Performant">KISP</abbr></a></h1>
+<nav class="main" aria-label="Main"><ul>
+<li><a href="./projects/">Projects</a></li>
+<li><a href="./experiments/">Experiments</a></li>
+<li><a href="./about/">About</a></li>
+<li><a href="./resumes/">Resumes</a></li>
+</ul></nav>
 </header>
-<hr>
 <main id="main">
-<h2 class="vh">Project directories</h2>
-<ul class="dir">
-<li><a href="./projects/systems/">C++ and Systems</a> <span class="n">(3)</span> <span class="new">new</span></li>
-<li><a href="./projects/graphics/">Graphics and GPU Computing</a> <span class="n">(6)</span></li>
-<li><a href="./projects/mobile/">Android and Mobile</a> <span class="n">(3)</span> <span class="new">new</span></li>
-<li><a href="./projects/games/">Games and Interactive Software</a> <span class="n">(3)</span></li>
-<li><a href="./projects/ai/">AI and Machine Learning</a> <span class="n">(5)</span></li>
-<li><a href="./projects/robotics/">Robotics and Embedded Systems</a> <span class="n">(2)</span></li>
-<li><a href="./projects/web/">Web and Other Software</a> <span class="n">(2)</span></li>
+<div class="rows">
+<section class="row" aria-labelledby="r1">
+<div class="lab"><h2 id="r1"><a href="./projects/systems/">01 / Systems</a></h2> <span class="n">03<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/censface-cpp/"><span class="tt">censface-cpp <span class="new">new</span></span> <span class="tg">C++17&nbsp;· FFmpeg&nbsp;· OpenCV</span></a></li>
+<li><a class="card" href="./projects/eos-oneplus-nord/"><span class="tt">eos-oneplus-nord <span class="new">new</span></span> <span class="tg">Bash&nbsp;· adb&nbsp;· fastboot</span></a></li>
+<li><a class="card" href="./projects/systems/#dsa-h"><span class="tt">DSA_H</span> <span class="tg">C&nbsp;· Data structures&nbsp;· Team</span></a></li>
 </ul>
-<hr>
-<h2>Other directories</h2>
-<ul class="dir">
-<li><a href="./reaper/privacy/">Xerfs privacy policy</a></li>
-<li><a href="./research/">Research and Publications</a> <span class="n">(3)</span></li>
-<li><a href="./experiments/">Experiments and Archive</a> <span class="n">(12)</span></li>
+</section>
+<section class="row" aria-labelledby="r2">
+<div class="lab"><h2 id="r2"><a href="./projects/graphics/">02 / Graphics &amp; GPU</a></h2> <span class="n">06<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/chacha20-gpu-encryption/"><span class="tt">ChaCha20 GPU Encryption</span> <span class="tg">C++17&nbsp;· OpenGL 4.3&nbsp;· Compute</span></a></li>
+<li><a class="card" href="./projects/raymarcher-fragment/"><span class="tt">Ray Marcher (fragment)</span> <span class="tg">OpenGL&nbsp;· GLSL&nbsp;· SDF</span></a></li>
+<li><a class="card" href="./projects/cpu-ray-tracer/"><span class="tt">CPU Ray Tracer</span> <span class="tg">C++14&nbsp;· Ray tracing&nbsp;· CMake</span></a></li>
+<li><a class="card" href="./projects/graphics/#learning-vulkan"><span class="tt">learning-vulkan</span> <span class="tg">C++&nbsp;· Vulkan&nbsp;· Slang</span></a></li>
+<li><a class="card" href="./projects/graphics/#raymarcher-compute"><span class="tt">Ray Marcher (compute)</span> <span class="tg">OpenGL&nbsp;· GLSL&nbsp;· Compute</span></a></li>
+<li><a class="card" href="./projects/graphics/#learning-opengl"><span class="tt">learning-opengl</span> <span class="tg">C++&nbsp;· OpenGL&nbsp;· GLSL</span></a></li>
 </ul>
-<hr>
-<h2>Recently updated</h2>
-<ul class="plain">
-<li><time datetime="2026-11-02">2 Nov 2026</time> — <a href="./projects/mobile/#censface">Censface</a>: Published: offline Android head-effects editor with on-device ONNX head detection and GPU video export.</li>
-<li><time datetime="2026-10-31">31 Oct 2026</time> — <a href="./projects/censface-cpp/">censface-cpp</a>: Published: C++17 head-detection and video-effects tool using the FFmpeg C API and OpenCV.</li>
-<li><time datetime="2026-10-30">30 Oct 2026</time> — <a href="./projects/eos-oneplus-nord/">eos-oneplus-nord</a>: Published: verified /e/OS install scripts for the OnePlus Nord AC2001.</li>
-<li><time datetime="2026-10-15">15 Oct 2026</time> — <a href="https://github.com/xerfzy/AgriEdge">AgriEdge (team project)</a>: Bluetooth LE alert relay working on Android, live mandi prices and a deployed server control panel.</li>
+</section>
+<section class="row" aria-labelledby="r3">
+<div class="lab"><h2 id="r3"><a href="./projects/mobile/">03 / Mobile</a></h2> <span class="n">03<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/xrivenixai/"><span class="tt">XrivenixAI</span> <span class="tg">Kotlin&nbsp;· Compose&nbsp;· llama.cpp</span></a></li>
+<li><a class="card" href="./projects/mobile/#censface"><span class="tt">Censface <span class="new">new</span></span> <span class="tg">Kotlin&nbsp;· ONNX Runtime&nbsp;· OpenGL ES</span></a></li>
+<li><a class="card" href="./projects/mobile/#agriedge"><span class="tt">AgriEdge</span> <span class="tg">Flutter&nbsp;· Bluetooth LE&nbsp;· TFLite</span></a></li>
 </ul>
+</section>
+<section class="row" aria-labelledby="r4">
+<div class="lab"><h2 id="r4"><a href="./projects/games/">04 / Games</a></h2> <span class="n">03<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/doofus-diary/"><span class="tt">Doofus Diary</span> <span class="tg">Unity&nbsp;· C#&nbsp;· WebGL</span></a></li>
+<li><a class="card" href="./projects/games/#slot-machine"><span class="tt">Slot Machine</span> <span class="tg">Unity 6&nbsp;· C#&nbsp;· HLSL</span></a></li>
+<li><a class="card" href="./projects/games/#fps-controller"><span class="tt">FPS Controller</span> <span class="tg">Unity&nbsp;· C#</span></a></li>
+</ul>
+</section>
+<section class="row" aria-labelledby="r5">
+<div class="lab"><h2 id="r5"><a href="./projects/ai/">05 / AI &amp; ML</a></h2> <span class="n">05<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/trackmania-td3/"><span class="tt">TrackMania TD3</span> <span class="tg">Python&nbsp;· PyTorch&nbsp;· TD3</span></a></li>
+<li><a class="card" href="./projects/ai/#dqn-space-shooter"><span class="tt">Space Shooter (DQN)</span> <span class="tg">Python&nbsp;· PyTorch&nbsp;· DQN</span></a></li>
+<li><a class="card" href="./projects/ai/#breast-cancer-classification"><span class="tt">Breast Cancer Classification</span> <span class="tg">TensorFlow&nbsp;· CNN&nbsp;· ViT</span></a></li>
+<li><a class="card" href="./projects/ai/#legal-case-similarity"><span class="tt">Legal Case Similarity</span> <span class="tg">Python&nbsp;· FAISS&nbsp;· SHAP</span></a></li>
+<li><a class="card" href="./projects/ai/#image-guessing-game"><span class="tt">Image Guessing Game</span> <span class="tg">Flask&nbsp;· Stable Diffusion</span></a></li>
+</ul>
+</section>
+<section class="row" aria-labelledby="r6">
+<div class="lab"><h2 id="r6"><a href="./projects/robotics/">06 / Robotics</a></h2> <span class="n">02<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/multi-uav-dashboard/"><span class="tt">Multi-UAV Monitoring</span> <span class="tg">Python&nbsp;· Flask&nbsp;· Socket.IO</span></a></li>
+<li><a class="card" href="./projects/robotics/#esp32-orb-features"><span class="tt">ESP32-CAM ORB</span> <span class="tg">ESP32&nbsp;· OpenCV&nbsp;· ORB</span></a></li>
+</ul>
+</section>
+<section class="row" aria-labelledby="r7">
+<div class="lab"><h2 id="r7"><a href="./projects/web/">07 / Web</a></h2> <span class="n">02<span class="vh"> projects</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./projects/web/#knapsack-visualisation"><span class="tt">Knapsack Visualisation</span> <span class="tg">React&nbsp;· Dynamic programming</span></a></li>
+<li><a class="card" href="./projects/web/#novr"><span class="tt">Novr</span> <span class="tg">React&nbsp;· Express&nbsp;· MySQL</span></a></li>
+</ul>
+</section>
+<section class="row" aria-labelledby="r8">
+<div class="lab"><h2 id="r8"><a href="./research/">08 / Research</a></h2> <span class="n">03<span class="vh"> records</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./research/#in202641060337"><span class="tt">Patent IN202641060337 A1</span> <span class="tg">Drone swarm&nbsp;· Published, not granted</span></a></li>
+<li><a class="card" href="./research/#trackmania-td3"><span class="tt">TrackMania TD3</span> <span class="tg">Reinforcement learning</span></a></li>
+<li><a class="card" href="./research/#multi-uav-dashboard"><span class="tt">Multi-UAV Monitoring</span> <span class="tg">Simulation prototype</span></a></li>
+</ul>
+</section>
+<section class="row" aria-labelledby="r9">
+<div class="lab"><h2 id="r9">09 / Index</h2> <span class="n">05<span class="vh"> links</span></span></div>
+<ul class="strip">
+<li><a class="card" href="./experiments/"><span class="tt">Experiments and Archive</span> <span class="tg">12 entries&nbsp;· Search</span></a></li>
+<li><a class="card" href="./about/"><span class="tt">About</span> <span class="tg">Education&nbsp;· Contact</span></a></li>
+<li><a class="card" href="./resumes/"><span class="tt">Resumes</span> <span class="tg">5 role-specific PDFs</span></a></li>
+<li><a class="card" href="./reaper/privacy/"><span class="tt">Xerfs privacy policy</span> <span class="tg">Xerfs&nbsp;· Kelvy&nbsp;· Uxzty</span></a></li>
+<li><a class="card" href="https://github.com/xerfzy"><span class="tt">GitHub</span> <span class="tg">github.com/xerfzy</span></a></li>
+</ul>
+</section>
+</div>
+<section class="log" aria-labelledby="log">
+<h2 id="log">Recently updated</h2>
+<ul>
+<li><time datetime="2026-11-02">2 Nov 2026</time> <span><a href="./projects/mobile/#censface">Censface</a>: Published: offline Android head-effects editor with on-device ONNX head detection and GPU video export.</span></li>
+<li><time datetime="2026-10-31">31 Oct 2026</time> <span><a href="./projects/censface-cpp/">censface-cpp</a>: Published: C++17 head-detection and video-effects tool using the FFmpeg C API and OpenCV.</span></li>
+<li><time datetime="2026-10-30">30 Oct 2026</time> <span><a href="./projects/eos-oneplus-nord/">eos-oneplus-nord</a>: Published: verified /e/OS install scripts for the OnePlus Nord AC2001.</span></li>
+<li><time datetime="2026-10-15">15 Oct 2026</time> <span><a href="https://github.com/xerfzy/AgriEdge">AgriEdge (team project)</a>: Bluetooth LE alert relay working on Android, live mandi prices and a deployed server control panel.</span></li>
+</ul>
+</section>
 </main>
-<hr>
 <footer>
-<p><a href="https://github.com/xerfzy">GitHub</a>&nbsp;| <a href="mailto:srecibi9@gmail.com">Email</a>&nbsp;| <a href="./resumes/">Resumes</a>&nbsp;| <span class="nw">Last updated <time datetime="2026-11-02">2 Nov 2026</time></span></p>
+<p><a href="https://github.com/xerfzy">GitHub</a>&nbsp;| <a href="mailto:srecibi9@gmail.com">Email</a>&nbsp;| <a href="./resumes/">Resumes</a>&nbsp;| <span class="nw">Last updated <time datetime="2026-12-07">7 Dec 2026</time></span></p>
 </footer>
 </body>
 </html>

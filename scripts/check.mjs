@@ -91,19 +91,38 @@ for (const f of htmlFiles) {
   }
 }
 
-// 5. Each "(n)" on the homepage matches the number of entries on the page it links to.
+// 5. Homepage rows: each row's count equals its number of cards, and a row that links
+//    to a directory has exactly one card per entry on that page (matched by id).
 {
   const home = read(path.join(ROOT, 'index.html'));
-  const counted = [...home.matchAll(/<a href="\.\/([^"]+)">([^<]+)<\/a> <span class="n">\((\d+)\)/g)];
-  if (counted.length !== 9) fail('counts', `homepage has ${counted.length} counted directories, expected 9`);
-  for (const [, dir, name, n] of counted) {
+  const rows = [...home.matchAll(/<section class="row"[\s\S]*?<\/section>/g)].map((m) => m[0]);
+  if (rows.length !== 9) fail('counts', `homepage has ${rows.length} rows, expected 9`);
+  const entriesOn = (file, dir) => dir === 'experiments/' ? count(file, /<li data-cat="/g)
+    : dir === 'research/' ? count(file, /class="record"/g) + count(file, /<li id="/g)
+    : count(file, /<li id="/g);
+  for (const row of rows) {
+    const name = (row.match(/<h2 id="[^"]+">(?:<a href="[^"]+">)?([^<]+)/) || [])[1] || '?';
+    const dir = (row.match(/<h2 id="[^"]+"><a href="\.\/([^"]+)">/) || [])[1];
+    const n = Number((row.match(/<span class="n">(\d+)/) || [])[1]);
+    const cards = [...row.matchAll(/<a class="card" href="([^"]+)"/g)].map((m) => m[1]);
+    if (n !== cards.length) fail('counts', `${name}: row says ${n} but has ${cards.length} cards`);
+    if (!dir) continue;
     const file = path.join(dir, 'index.html');
     if (!fs.existsSync(path.join(ROOT, file))) { fail('counts', `${name}: ${file} does not exist`); continue; }
-    const listed = dir === 'experiments/' ? count(file, /<li data-cat="/g)
-      : dir === 'research/' ? count(file, /class="record"/g) + count(file, /<li id="/g)
-      : count(file, /<li id="/g);
-    if (listed !== Number(n)) fail('counts', `${name}: homepage says (${n}) but ${file} lists ${listed}`);
+    const listed = entriesOn(file, dir);
+    if (listed !== n) fail('counts', `${name}: homepage says ${n} but ${file} lists ${listed}`);
+    if (dir.startsWith('projects/')) {
+      const ids = new Set([...read(path.join(ROOT, file)).matchAll(/<li id="([^"]+)"/g)].map((m) => m[1]));
+      const slugs = new Set(cards.map((h) => (h.match(/#(.+)$/) || h.match(/^\.\/projects\/([^/]+)\/$/) || [])[1]));
+      for (const id of ids) if (!slugs.has(id)) fail('counts', `${name}: ${file}#${id} has no card on the homepage`);
+      for (const s of slugs) if (!ids.has(s)) fail('counts', `${name}: card ${s} is not an entry on ${file}`);
+    }
   }
+  // the Experiments card states its entry count
+  const exp = home.match(/<a class="card" href="\.\/experiments\/">[\s\S]*?(\d+) entries/);
+  const expListed = entriesOn('experiments/index.html', 'experiments/');
+  if (!exp) fail('counts', 'homepage has no Experiments card with an entry count');
+  else if (Number(exp[1]) !== expListed) fail('counts', `Experiments: homepage says ${exp[1]} entries but the page lists ${expListed}`);
 }
 
 // 6. Required documents: the patent PDF, and every resume PDF is linked from the resumes page.

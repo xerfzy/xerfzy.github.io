@@ -13,8 +13,6 @@ const PAGES = {
   'detail-images': 'projects/xrivenixai/',
   experiments: 'experiments/',
   research: 'research/',
-  writing: 'writing/',
-  article: 'writing/chacha20-on-the-gpu/',
   about: 'about/',
   resumes: 'resumes/',
   'reaper-privacy': 'reaper/privacy/',
@@ -52,7 +50,7 @@ test('footer clears the bottom edge on long pages and keeps the date on one line
   for (const [width, height] of [[320, 568], [360, 740], [390, 844], [1366, 768]]) {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 800, hasTouch: width < 800 });
     const page = await ctx.newPage();
-    for (const path of ['projects/', 'experiments/', 'writing/chacha20-on-the-gpu/']) {
+    for (const path of ['projects/', 'experiments/', 'projects/censface-cpp/']) {
       await page.goto(path);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const m = await page.evaluate(() => {
@@ -72,7 +70,7 @@ test('footer clears the bottom edge on long pages and keeps the date on one line
 
 test('screenshots of representative pages (docs/screenshots)', async ({ page }) => {
   fs.mkdirSync('docs/screenshots', { recursive: true });
-  for (const name of ['home', 'category', 'detail', 'detail-images', 'experiments', 'research', 'article', 'resumes']) {
+  for (const name of ['home', 'category', 'detail', 'detail-images', 'experiments', 'research', 'resumes']) {
     for (const [label, width] of Object.entries(SHOTS)) {
       await page.setViewportSize({ width, height: label === 'mobile' ? 780 : 900 });
       await page.goto(PAGES[name]);
@@ -82,6 +80,8 @@ test('screenshots of representative pages (docs/screenshots)', async ({ page }) 
         await Promise.all([...document.images].map((img) => img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; })));
         window.scrollTo(0, 0);
       });
+      // a full-page capture would freeze the sticky key bar mid-page; show it at the end instead
+      await page.evaluate(() => { const k = document.querySelector('.keys'); if (k) k.style.position = 'static'; });
       await page.screenshot({ path: `docs/screenshots/${name}-${label}.png`, fullPage: true });
     }
   }
@@ -90,11 +90,11 @@ test('screenshots of representative pages (docs/screenshots)', async ({ page }) 
 test('keyboard: skip link first, then title, then navigation in order', async ({ page }) => {
   await page.goto('');
   const order = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     order.push(await page.evaluate(() => document.activeElement.textContent.trim()));
   }
-  expect(order).toEqual(['Skip to content', 'xerf', 'Projects', 'Experiments', 'Writing', 'About', 'Resumes']);
+  expect(order).toEqual(['Skip to content', 'xerf — KISP', 'Projects', 'Experiments', 'About', 'Resumes']);
   const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   expect(outline).not.toBe('none');
 });
@@ -147,9 +147,126 @@ test('resume and patent PDFs download as PDFs', async ({ page, request }) => {
 
 test('homepage has the required wording and no introduction paragraph', async ({ page }) => {
   await page.goto('');
-  await expect(page.locator('h1')).toHaveText('xerf');
-  await expect(page.locator('.tagline')).toHaveText('KISP — Keep It Secure, Performant.');
-  await expect(page.locator('nav.main')).toHaveText('[ Projects | Experiments | Writing | About | Resumes ]');
+  await expect(page.locator('h1')).toHaveText('xerf — KISP');
+  await expect(page.locator('h1 abbr')).toHaveAttribute('title', 'Keep It Secure, Performant');
+  await expect(page.locator('nav.main')).toHaveText('Projects Experiments About Resumes');
   expect(await page.locator('main p').count()).toBe(0);
   expect(await page.locator('img, canvas, video').count()).toBe(0);
+});
+
+// The homepage moves like the niri window manager: rows are workspaces, cards are
+// columns on a strip that scrolls sideways, and each row remembers its focused card.
+test('homepage: arrows and hjkl move between rows and cards, each row remembers its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('');
+  const focused = () => page.evaluate(() => document.activeElement.querySelector('.tt')?.textContent.trim());
+  const pos = page.locator('.keys .pos');
+  await expect(page.locator('.card.sel .tt')).toHaveText(/censface-cpp/);  // selected on load, not focused
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await expect(pos).toHaveText('1 / 9');
+
+  await page.keyboard.press('ArrowRight');
+  expect(await focused()).toMatch(/^eos-oneplus-nord/);
+  await page.keyboard.press('ArrowDown');                     // row 2 starts at its first card
+  expect(await focused()).toBe('ChaCha20 GPU Encryption');
+  await expect(pos).toHaveText('2 / 9');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('l');  // to the 6th card, off-screen at first
+  expect(await focused()).toBe('learning-opengl');
+  await page.keyboard.press('ArrowRight');                    // no wrap-around at the end of a row
+  expect(await focused()).toBe('learning-opengl');
+  await expect.poll(() => page.evaluate(() => {
+    const c = document.activeElement.getBoundingClientRect();
+    const s = document.activeElement.closest('.strip').getBoundingClientRect();
+    return c.left >= s.left - 1 && c.right <= s.right + 1;
+  }), { message: 'the strip scrolled the focused card into view' }).toBe(true);
+  await page.keyboard.press('k');                             // back up: row 1 kept its 2nd card
+  expect(await focused()).toMatch(/^eos-oneplus-nord/);
+  await page.keyboard.press('j');                             // and row 2 kept its 6th
+  expect(await focused()).toBe('learning-opengl');
+  await expect(page.locator('.row.cur h2')).toHaveText('02 / Graphics & GPU');
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/projects\/graphics\/#learning-opengl$/);
+});
+
+test('homepage: Enter opens the card shown as selected, even before any other key', async ({ page }) => {
+  await page.goto('');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/projects\/censface-cpp\/$/);
+});
+
+test('homepage: / searches the cards and Esc clears the search', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('');
+  const total = await page.locator('.card').count();
+  await page.keyboard.press('/');
+  await expect(page.locator('#find')).toBeFocused();
+  await page.keyboard.type('vulkan');
+  await expect(page.locator('.card:visible')).toHaveCount(1);
+  await expect(page.locator('.row:visible')).toHaveCount(1);
+  await expect(page.locator('.keys output')).toHaveText('1 match');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.card:focus .tt')).toHaveText('learning-vulkan');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card:visible')).toHaveCount(total);
+  await expect(page.locator('#find')).toBeHidden();
+});
+
+test('key bar: absent without JavaScript, hidden on touch phones', async ({ browser }) => {
+  const nojs = await browser.newContext({ javaScriptEnabled: false });
+  const p1 = await nojs.newPage();
+  await p1.goto('http://127.0.0.1:4173/');
+  await expect(p1.locator('.keys')).toHaveCount(0);
+  await expect(p1.locator('.card')).toHaveCount(32);
+  await nojs.close();
+
+  const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const p2 = await phone.newPage();
+  await p2.goto('http://127.0.0.1:4173/');
+  await expect(p2.locator('.keys')).toBeHidden();
+  // cards on a phone: one in view, and the next one peeks in at the edge
+  const peek = await p2.locator('.row').nth(1).evaluate((row) => {
+    const s = row.querySelector('.strip').getBoundingClientRect();
+    const second = row.querySelectorAll('.card')[1].getBoundingClientRect();
+    return second.left < s.right && second.right > s.right;
+  });
+  expect(peek).toBe(true);
+  await phone.close();
+});
+
+test('card pages: arrows move between boxes, Esc goes up a level', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('projects/graphics/');
+  const title = () => page.evaluate(() => document.activeElement.textContent.trim());
+  await page.keyboard.press('ArrowDown');
+  expect(await title()).toBe('ChaCha20 GPU Image Encryption');
+  await page.keyboard.press('ArrowRight');
+  expect(await title()).toBe('Ray Marcher (OpenGL fragment shader)');
+  await page.keyboard.press('ArrowDown');
+  expect(await title()).toBe('Ray Marcher (compute shader demo)');
+  await page.keyboard.press('h');
+  expect(await title()).toBe('learning-vulkan');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/projects\/$/);
+});
+
+test('text pages: j and k scroll, G goes to the end, Esc goes up a level', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 700 });
+  await page.goto('projects/xrivenixai/');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.keys .pos')).toHaveText('Top');
+  await page.keyboard.press('j');
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+  await page.keyboard.press('Shift+G');
+  await expect(page.locator('.keys .pos')).toHaveText('Bot');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/projects\/mobile\/$/);
+});
+
+test('typing in the Experiments search is not captured by the keyboard shortcuts', async ({ page }) => {
+  await page.goto('experiments/');
+  await page.keyboard.press('/');
+  await expect(page.locator('#q')).toBeFocused();
+  await page.keyboard.type('hjkl/');
+  await expect(page.locator('#q')).toHaveValue('hjkl/');
 });

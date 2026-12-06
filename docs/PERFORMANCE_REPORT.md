@@ -19,8 +19,6 @@ All numbers below were measured on 2026-10-31 against the built site served loca
 | Category `/projects/graphics/` | desktop | 100 | 100 | 100 | 100 | 201 ms | 241 ms | 0 | 0 ms | 3 | 11.0 KB |
 | Detail with images `/projects/xrivenixai/` | mobile | 100 | 100 | 100 | 100 | 752 ms | 902 ms | 0 | 0 ms | 5 | 72.7 KB |
 | Detail with images `/projects/xrivenixai/` | desktop | 100 | 100 | 100 | 100 | 203 ms | 243 ms | 0 | 0 ms | 5 | 72.7 KB |
-| Article `/writing/chacha20-on-the-gpu/` | mobile | 100 | 100 | 100 | 100 | 752 ms | 902 ms | 0 | 0 ms | 3 | 13.6 KB |
-| Article `/writing/chacha20-on-the-gpu/` | desktop | 100 | 100 | 100 | 100 | 201 ms | 241 ms | 0 | 0 ms | 3 | 13.6 KB |
 | Experiments `/experiments/` | mobile | 100 | 100 | 100 | 100 | 752 ms | 914 ms | 0 | 0 ms | 4 | 17.6 KB |
 | Experiments `/experiments/` | desktop | 100 | 100 | 100 | 100 | 202 ms | 247 ms | 0 | 0 ms | 4 | 17.6 KB |
 

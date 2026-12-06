@@ -3,20 +3,19 @@
 ## Where things are
 
 ```
-index.html                      homepage (directory + counts + recently updated)
+index.html                      homepage: one row of cards per directory, then recently updated
 about/index.html                About
 projects/index.html             all projects
 projects/<category>/index.html  one page per category (systems, graphics, mobile, games, ai, robotics, web)
 projects/<slug>/index.html      project detail pages
 experiments/index.html          Experiments and Archive (with the filter)
 research/index.html             Research and Publications
-writing/index.html              Writing
-writing/<slug>/index.html       articles
 resumes/index.html              Resumes page; the PDFs are in resumes/pdf/
 404.html                        not-found page (links are root-absolute: /about/ etc.)
 sitemap.xml, robots.txt         edit by hand when you add or remove a page
 
 assets/css/site.css             the only stylesheet (colours are at the top, in :root)
+assets/js/keys.js               keyboard movement and the key-hint bar, on every page; pages work without it
 assets/js/filter.js             Experiments filter; the page works without it
 assets/images/                  project images (WebP)
 assets/documents/               patent publication PDF
@@ -30,7 +29,7 @@ tests/site.spec.mjs             Playwright browser tests
 docs/                           project audit, decisions, keyword matrix, performance report
 ```
 
-Every page repeats the same header (title, tagline, nav) and footer. If you change one of those, change it on every page, for example with a search-and-replace across `*.html`. Links are relative: a page one folder deep links home with `../`, two folders deep with `../../`.
+Every page repeats the same header (`xerf — KISP` title and nav) and footer, and loads `assets/js/keys.js`. If you change one of those, change it on every page, for example with a search-and-replace across `*.html`. Links are relative: a page one folder deep links home with `../`, two folders deep with `../../`.
 
 ## Preview
 
@@ -42,13 +41,12 @@ Use a local server rather than opening files directly. Links point at folders (`
 
 ## Adding things
 
-- **A project.** Add an `<li id="slug">` entry to its category page (`projects/<category>/index.html`) and to `projects/index.html`. Raise that category's `(n)` on the homepage by one. If it is an experiment, coursework or archive entry, also add it to `experiments/index.html` and raise the Experiments and Archive count.
+- **A project.** Add an `<li id="slug">` entry to its category page (`projects/<category>/index.html`) and to `projects/index.html`. On the homepage, add a card to that category's row (`<li><a class="card" href="./projects/<category>/#slug">`, or `./projects/<slug>/` if it has a detail page, with a title and up to three tags joined by `&nbsp;· `) and raise the row's count by one. If it is an experiment, coursework or archive entry, also add it to `experiments/index.html` and raise the Experiments and Archive count.
 - **A detail page.** Copy an existing `projects/<slug>/index.html` to a new folder, change the text, link to it, and add its URL to `sitemap.xml`. Images go in `assets/images/` as WebP, with `width`, `height`, `alt` and `loading="lazy"`.
-- **An article.** Copy an existing `writing/<slug>/index.html`, link it from `writing/index.html`, and add it to `sitemap.xml`.
 - **An update.** Add a dated `<li>` at the top of "Recently updated" on the homepage.
 - **A resume.** See `resumes/README.md`.
 
-`node scripts/check.mjs` catches the usual slips: a homepage count that doesn't match its page, a page missing from the sitemap, a broken link or anchor, invalid HTML.
+`node scripts/check.mjs` catches the usual slips: a homepage row whose count or cards don't match its category page, a page missing from the sitemap, a broken link or anchor, invalid HTML.
 
 ## Checks
 
