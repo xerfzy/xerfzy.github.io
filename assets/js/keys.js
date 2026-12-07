@@ -101,6 +101,61 @@
     return el && el.closest && el.closest('input, select, textarea, [contenteditable=""], [contenteditable="true"]');
   }
 
+  // ---- instant navigation ------------------------------------------------------
+  // The pages are a few kilobytes, so the wait after a click is the network round
+  // trip. Browsers with speculation rules (Chromium) prerender a page of this site
+  // while the pointer rests on its link or presses it, and fetch the page whose link
+  // the keyboard has selected, so it opens at once; the page's CSP allows these rules
+  // ('inline-speculation-rules'). Other browsers fetch the page into the HTTP cache
+  // on hover, touch or keyboard selection instead. PDFs are left alone.
+  var speculation = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'));
+  function rules(json) {
+    var s = doc.createElement('script');
+    s.type = 'speculationrules';
+    s.textContent = JSON.stringify(json);
+    doc.head.appendChild(s);
+    return s;
+  }
+  function sitePage(a) {
+    return a && a.href && a.origin === location.origin && a.pathname !== location.pathname && !/\.pdf$/i.test(a.pathname);
+  }
+  var warmed = {};
+  function prefetch(a) {
+    if (!sitePage(a) || warmed[a.href]) return;
+    warmed[a.href] = true;
+    window.fetch(a.href, { credentials: 'same-origin', priority: 'low' }).catch(function () {});
+  }
+  var keyRule = null, keyTimer = 0;
+  // the link the keyboard rests on, after a short pause so holding an arrow key down
+  // does not start a load for every card it passes
+  function warm(a) {
+    window.clearTimeout(keyTimer);
+    keyTimer = window.setTimeout(function () {
+      if (!sitePage(a)) return;
+      if (!speculation) { prefetch(a); return; }
+      // a fetch, not a prerender: cheap enough to change on every pause while the
+      // keyboard walks the deck. One at a time; a fetched page stays usable.
+      if (keyRule) keyRule.remove();
+      keyRule = rules({ prefetch: [{ urls: [a.href] }] });
+    }, 150);
+  }
+  if (speculation) {
+    rules({ prerender: [{ where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/*.pdf' } }] }, eagerness: 'moderate' }] });
+  } else {
+    var hoverTimer = 0;
+    doc.addEventListener('pointerover', function (e) {
+      var a = e.target.closest && e.target.closest('a');
+      window.clearTimeout(hoverTimer);
+      if (a) hoverTimer = window.setTimeout(function () { prefetch(a); }, 65);
+    });
+    doc.addEventListener('touchstart', function (e) {
+      prefetch(e.target.closest && e.target.closest('a'));
+    }, { passive: true });
+  }
+  doc.addEventListener('focusin', function (e) {
+    if (e.target.tagName === 'A') warm(e.target);
+  });
+
   // ---- homepage: rows and remembered columns ---------------------------------
   var rows = [], memory = [], cur = { r: 0, c: 0 }, selected = null;
   var deckQuery = window.matchMedia('(min-width: 64rem) and (hover: hover) and (pointer: fine)');
@@ -226,6 +281,8 @@
     // start on About when the page has it, otherwise on the first row
     var home = rowsEl.querySelector('.me > .card');
     if (home) markCard(home, true); else mark(0, memory[0], true);
+    // Enter on load opens the centred card; with a keyboard to hand, have it ready
+    if (deck && selected) warm(selected);
     deckQuery.addEventListener('change', setDeck);
     // the deck's sizes follow the window; follow it without animating, then measure the
     // centred card again at its new width
@@ -240,7 +297,7 @@
     rowsEl.addEventListener('focusin', function (e) {
       var card = e.target.closest('.card');
       if (!card) return;
-      markCard(card);
+      if (card !== selected) markCard(card); // arrow keys have already moved it here
       // Tab may have scrolled the window towards where the card was before the deck
       // moved it; bring the stage back into view
       if (deck) window.requestAnimationFrame(showStage);

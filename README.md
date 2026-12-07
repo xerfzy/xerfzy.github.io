@@ -85,4 +85,8 @@ The site is the repository root, so Pages needs no build step. `.nojekyll` is in
 
 Pages serves the whole branch, so `docs/`, `resumes/sources/` and `scripts/` are public too. They contain nothing private (`scripts/check.mjs` verifies this). Locally, `Text File.txt` and `.private-patterns` are git-ignored.
 
-GitHub Pages cannot set HTTP headers. The CSP is therefore a `<meta>` tag, and `frame-ancestors` and HSTS are not available.
+GitHub Pages cannot set HTTP headers. The CSP is therefore a `<meta>` tag, and `frame-ancestors` and HSTS are not available. Its `script-src` has `'inline-speculation-rules'` so that `keys.js` can add speculation rules (below); that keyword allows only the JSON rules, never inline code.
+
+## Instant navigation
+
+`keys.js` gets the next page before it is opened. In Chromium browsers, speculation rules prerender a page of the site while the pointer rests on its link or presses it, and fetch the page whose link the keyboard has selected (on the deck, also the centred card on load). Other browsers fetch the page into the HTTP cache on hover and touch. PDFs are never fetched ahead. The pages keep no `unload` handlers, so Back and Forward come from the browser's back/forward cache.
