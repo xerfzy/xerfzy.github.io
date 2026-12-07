@@ -75,12 +75,13 @@ test('black and white whatever the system setting; space background behind every
     expect(await page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).color]), colorScheme)
       .toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
     // The canvases belong to the worker, so they are read from screenshots, with the
-    // page's own content hidden: the window (stars and black hole), and the left half
-    // of it, where there are only stars.
+    // page's own content hidden: the window (stars and black hole), and the part of it
+    // left of the black hole, where there are only stars.
     await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
     await page.waitForTimeout(300);
     const hole = page.locator('canvas.space.hole');
-    const look = async () => ({ all: await page.screenshot(), stars: await page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } }), hole: await hole.screenshot() });
+    const left = Math.floor((await hole.boundingBox()).x);
+    const look = async () => ({ all: await page.screenshot(), stars: await page.screenshot({ clip: { x: 0, y: 0, width: left, height: 768 } }), hole: await hole.screenshot() });
     const count = (png) => page.evaluate(async (src) => {
       const img = new Image();
       img.src = 'data:image/png;base64,' + src;
@@ -124,6 +125,35 @@ test('black and white whatever the system setting; space background behind every
   }
 });
 
+// LibreWolf, and Firefox with privacy.resistFingerprinting, round clocks to 16.7 ms and
+// cap pages at 60 frames a second. An earlier version timed its own frames, read them as
+// slow there and stopped the stars within seconds; the background must keep moving.
+test('space background still moves after 60 s with privacy.resistFingerprinting (Firefox)', async ({ playwright, browserName }) => {
+  test.skip(browserName !== 'firefox', 'a Firefox setting');
+  test.setTimeout(120_000);
+  const browser = await playwright.firefox.launch({ firefoxUserPrefs: { 'privacy.resistFingerprinting': true } });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await page.goto('http://127.0.0.1:4173/about/');
+  // the setting is on: performance.now() comes in steps of 1/60 s
+  const steps = await page.evaluate(async () => {
+    const t = [];
+    for (let i = 0; i < 8; i++) { t.push(performance.now()); await new Promise((r) => setTimeout(r, 5)); }
+    return t.map((x) => Math.abs(x / (1000 / 60) - Math.round(x / (1000 / 60))) < 1e-3);
+  });
+  expect(steps.every(Boolean), 'clocks are rounded to 1/60 s').toBe(true);
+  await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
+  await page.waitForTimeout(60_000);
+  const hole = page.locator('canvas.space.hole');
+  const left = Math.floor((await hole.boundingBox()).x);
+  const look = async () => ({ stars: await page.screenshot({ clip: { x: 0, y: 0, width: left, height: 768 } }), hole: await hole.screenshot() });
+  const a = await look();
+  await page.waitForTimeout(1000);
+  const b = await look();
+  expect(b.stars.equals(a.stars), 'the stars still fly after 60 s').toBe(false);
+  expect(b.hole.equals(a.hole), 'the disk still turns after 60 s').toBe(false);
+  await browser.close();
+});
+
 // Phones and docks cover the bottom of the screen, so on long pages the footer must
 // end well above the viewport edge, and "Last updated <date>" must not split.
 test('footer clears the bottom edge on long pages and keeps the date on one line', async ({ browser }) => {
@@ -148,7 +178,8 @@ test('footer clears the bottom edge on long pages and keeps the date on one line
   }
 });
 
-test('screenshots of representative pages (docs/screenshots)', async ({ page }) => {
+test('screenshots of representative pages (docs/screenshots)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one set of screenshots, from Chromium');
   fs.mkdirSync('docs/screenshots', { recursive: true });
   for (const name of ['home', 'category', 'detail', 'detail-images', 'experiments', 'research', 'resumes']) {
     for (const [label, width] of Object.entries(SHOTS)) {

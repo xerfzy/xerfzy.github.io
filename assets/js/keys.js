@@ -444,17 +444,21 @@
     });
     // In the deck a plain click on a card away from the centre brings it to the centre
     // instead of opening it. Whether it was centred is read on pointerdown, before the
-    // focus that comes with the press moves the selection. Clicks from the keyboard
-    // (detail 0) and clicks with a modifier or another button open as usual.
-    var pressedCentred = false;
+    // focus that comes with the press moves the selection. Only a click that follows a
+    // press on the same card counts: clicks from the keyboard (Enter, which Firefox
+    // gives detail 1 like a mouse click) or a screen reader, and clicks with a modifier
+    // or another button, open as usual.
+    var pressed = null; // the card the pointer pressed, and whether it was centred
     rowsEl.addEventListener('pointerdown', function (e) {
       var card = e.target.closest('.card');
-      pressedCentred = !!card && card === selected;
+      pressed = card ? { card: card, centred: card === selected } : null;
     });
+    rowsEl.addEventListener('keydown', function () { pressed = null; }); // a press let go elsewhere
     rowsEl.addEventListener('click', function (e) {
-      var card = e.target.closest('.card');
-      if (!deck || !card || e.detail === 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      if (pressedCentred && card === selected) return;
+      var p = pressed, card = e.target.closest('.card');
+      pressed = null;
+      if (!deck || !card || !p || p.card !== card || e.detail === 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (p.centred) return;
       e.preventDefault();
       markCard(card);
       card.focus({ preventScroll: true });
