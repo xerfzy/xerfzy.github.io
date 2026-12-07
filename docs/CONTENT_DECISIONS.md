@@ -99,7 +99,15 @@ The removed items are still in git history:
 
 ## Site format
 - The site was first produced by a generator (`scripts/build.mjs` reading `content/*.json`). At the owner's request it is now plain hand-edited HTML: the generator and `content/` were removed, and the generated pages became the source. They are recoverable from commit 28e3a04.
-- Look (redesigned December 2026 from the owner's mockup): monochrome terminal dashboard. Near-black background, grey and white system monospace text, hairline rules and boxed cards. No web font: the CSP has no `font-src`, and Google Fonts were removed earlier.
+- Look (redesigned December 2026 from the owner's mockup): terminal dashboard. Hairline rules, boxed cards and system monospace text. No web font: the CSP has no `font-src`, and Google Fonts were removed earlier.
+- Colours (December 2026, from a palette image the owner supplied: a hot pink, neon green, violet and peach character on near-black). The page stays dark for reading, and the bright colours are accents:
+  - near-black violet `#0c0316` background, white and lavender-white text;
+  - hot pink `#fb0252` for the brand title, the selected card (border and glow), link underlines, hover fills, section numbers and the key bar's top line;
+  - neon green `#00fb6d` for keyboard focus rings, the current-row bar, key names, tier labels, "new" badges and inline code;
+  - violet `#9a2ded` for card borders, with a light violet `#b47cff` for counts and dates;
+  - peach `#f8b197` for secondary text (tags, meta, navigation);
+  - electric blue `#0663de` for card hover borders.
+  Violet, blue and the darkest tones are below 4.5:1 on the background, so they are never used for text. White text on pink is 3.8:1, so pink fills carry dark text. The resume PDFs keep their own print styling.
 - Homepage: one row per directory with its count. The order is `01 / Systems`, `02 / Graphics & GPU`, `03 / Mobile`, `04 / Games`, `05 / Index`, `06 / AI & ML`, `07 / Robotics`, `08 / Web`, `09 / Research`. "Recently updated" is kept below the rows, although the mockup did not show it.
 - Homepage deck (December 2026, from the owner's sketch of a grid of panels around a large centre panel): on screens at least 64rem wide with a mouse and keyboard, the selected card sits large in the middle of the window and the arrows slide the rows so the next card moves through the centre. Row labels stay at the left edge.
   - The Index row moved to the middle and About to the middle of that row, so the page opens with About in the centre and two cards on either side.

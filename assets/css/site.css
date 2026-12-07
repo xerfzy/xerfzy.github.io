@@ -1,5 +1,7 @@
-/* xerf — single stylesheet. Monochrome terminal dashboard: near-black background,
-   grey and white monospace text, hairline rules and boxed cards. Colours are in :root.
+/* xerf — single stylesheet. Terminal dashboard in the owner's palette (December 2026,
+   from a hot pink, neon green, violet and peach character on near-black): near-black
+   violet background, white and peach monospace text, violet boxed cards, pink for the
+   brand and the selection, green for keyboard focus. Colours are in :root.
    The homepage is a set of rows (one per directory) whose cards scroll sideways, like
    columns on a niri workspace. On wide screens with a mouse and keyboard,
    assets/js/keys.js turns the rows into a deck: the selected card sits large in the
@@ -7,14 +9,21 @@
    keys.js also adds the key-hint bar. Every page works without the script. */
 
 :root {
-  --bg: #0d0d0d;
-  --fg: #d6d6d6;      /* body text */
-  --hi: #f4f4f4;      /* titles, selection, focus */
-  --muted: #a3a3a3;   /* secondary text: tags, meta (7.6:1 on --bg) */
-  --dim: #858585;     /* counts, row numbers (5.1:1 on --bg) */
-  --line: #5a5a5a;    /* card borders */
-  --rule: #2e2e2e;    /* separators between rows and sections */
-  --panel: #151515;   /* code blocks, the key bar */
+  /* Contrast ratios are on --bg; the text colours keep at least 4.5:1 on --panel too.
+     Violet, blue and the dark tones are below 4.5:1, so they are for borders only. */
+  --bg: #0c0316;      /* near-black violet */
+  --fg: #e9e1ee;      /* body text (15.8:1) */
+  --hi: #faf9fb;      /* titles and links (19.2:1) */
+  --muted: #f8b197;   /* peach: secondary text, tags, meta, navigation (11.3:1) */
+  --dim: #b47cff;     /* light violet: counts, dates (7.0:1) */
+  --pink: #fb0252;    /* the brand: site title, selection, link underlines, hover fill (5.0:1) */
+  --green: #00fb6d;   /* keyboard: focus rings, the current-row bar, keys, badges (14.4:1) */
+  --blue: #0663de;    /* hover borders */
+  --line: #9a2ded;    /* violet: card borders */
+  --line-dim: #4a1f7a;/* cards in rows away from the deck's centre */
+  --rule: #2c1145;    /* separators between rows and sections */
+  --panel: #170a27;   /* code blocks, the centred card */
+  --glow: 0 0 1.5rem rgb(251 2 82 / 0.35);  /* pink halo round the selected card */
   --mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono",
           Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --gutter: clamp(1rem, 0.4rem + 2.4vw, 2.25rem);  /* side padding */
@@ -56,12 +65,12 @@ body {
 }
 main { flex: 1 0 auto; }
 
-::selection { background: var(--hi); color: var(--bg); }
+::selection { background: var(--pink); color: var(--bg); }
 
-a { color: var(--hi); text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 0.2em; }
-a:visited { color: #c9c9c9; }
-a:hover { background: var(--hi); color: var(--bg); text-decoration: none; }
-:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+a { color: var(--hi); text-decoration: underline; text-decoration-color: var(--pink); text-underline-offset: 0.2em; }
+a:visited { color: #fcdad4; }
+a:hover { background: var(--pink); color: var(--bg); text-decoration: none; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 h1, h2, h3 { line-height: 1.3; margin: 1.6em 0 0.6em; color: var(--hi); font-weight: 600; text-wrap: balance; }
 h1 { font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem); margin-top: 0.4em; letter-spacing: -0.01em; }
@@ -90,7 +99,7 @@ header {
   padding: clamp(1rem, 2.5vw, 1.9rem) 0 clamp(1.25rem, 4vw, 3rem);
 }
 .site { margin: 0; font-size: 1rem; font-weight: 400; color: var(--fg); letter-spacing: 0.01em; white-space: nowrap; }
-.site a { color: var(--hi); text-decoration: none; }
+.site a { color: var(--pink); font-weight: 600; text-decoration: none; }
 .site a:hover { color: var(--bg); }
 .site abbr { text-decoration: none; }
 nav.main ul { display: flex; flex-wrap: wrap; gap: 0 clamp(0.9rem, 0.2rem + 2vw, 1.6rem); margin: 0; padding: 0; list-style: none; }
@@ -98,13 +107,13 @@ nav.main ul { display: flex; flex-wrap: wrap; gap: 0 clamp(0.9rem, 0.2rem + 2vw,
 nav.main a { display: inline-block; padding: 0.15em 0; color: var(--muted); text-decoration: none; }
 nav.main a:visited { color: var(--muted); }
 nav.main a:hover { color: var(--bg); }
-nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; text-decoration-color: var(--hi); }
+nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; text-decoration-color: var(--pink); }
 
 .crumbs p { margin: 0; font-size: 0.9rem; color: var(--dim); }
 .crumbs a { color: var(--muted); }
 
 .skip { position: absolute; left: -999px; top: 0; }
-.skip:focus { left: 0.5rem; top: 0.5rem; z-index: 3; background: var(--hi); color: var(--bg); padding: 0.25em 0.5em; }
+.skip:focus { left: 0.5rem; top: 0.5rem; z-index: 3; background: var(--pink); color: var(--bg); padding: 0.25em 0.5em; }
 
 .vh {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -140,7 +149,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   width: 3px;
   background: transparent;
 }
-.row.cur::before { background: var(--hi); }
+.row.cur::before { background: var(--green); }
 
 .strip {
   --per: 1;                     /* cards fully in view; set per screen width below */
@@ -186,13 +195,13 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .card:visited { color: var(--fg); }
 .card .tt { color: var(--hi); font-weight: 600; }
 .card .tg { color: var(--muted); font-size: 0.9rem; }
-.card .new { margin-left: 0.6em; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); vertical-align: 0.1em; }
+.card .new { margin-left: 0.6em; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); vertical-align: 0.1em; }
 /* the longer description is only shown by the deck, on the card in the centre */
 .card .ds { display: none; }
-.card:hover { background: none; color: var(--fg); border-color: #8f8f8f; }
+.card:hover { background: none; color: var(--fg); border-color: var(--blue); }
 .card.sel, .card:focus-visible {
-  border-color: var(--hi);
-  box-shadow: 0 0 0 1px var(--hi);
+  border-color: var(--pink);
+  box-shadow: 0 0 0 1px var(--pink), var(--glow);
   outline: none;
 }
 /* arrow in the top-right corner of the selected card; hidden from screen readers */
@@ -202,7 +211,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   position: absolute;
   top: 0.7rem;
   right: 0.9rem;
-  color: var(--hi);
+  color: var(--green);
   font-size: 0.95rem;
 }
 
@@ -249,9 +258,11 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
    column, and the arrows slide the rows so the next card moves through the centre.
    Labels stay at the left edge and the cards pass under them.
 
-   Every position is a calc() of the sizes below and two indices that keys.js sets:
-   --i (the current row, counted among the rows shown) on .rows, and --m (the
-   remembered card, counted among the cards shown) on each strip. The cards before the
+   The selected card's centre is the centre of the window. Every position is a calc()
+   of the sizes below and two indices that keys.js sets: --i (the current row, counted
+   among the rows shown) on .rows, and --m (the remembered card, counted among the
+   cards shown) on each strip; keys.js also gives the stage's distance from the top of
+   the page (--top), so the rows can find the window's middle. The cards before the
    remembered one are always small, so its centre is m × (card + gap) + half its own
    width. The rows above the current one are always short in the same way. Sizes,
    positions and transforms share one duration and easing, so the selected card stays
@@ -259,12 +270,14 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .rows.deck {
   --cw: clamp(13.5rem, 13vw, 17rem);           /* small card */
   --ch: 6.5rem;
-  --bw: clamp(32rem, 34vw, 42rem);             /* the card in the centre */
+  /* the card in the centre, never so wide that it reaches under the labels */
+  --bw: min(clamp(32rem, 34vw, 42rem), 100vw - 2 * (var(--gutter) + var(--label) + 3rem) - 1rem);
   /* its height: what its text needs (--need, measured by keys.js), at least 13rem,
-     and never more than the stage */
-  --bh: min(max(13rem, var(--need, 0px)), var(--sh) - 3rem);
+     and never more than fits in the stage around the window's middle */
+  --bh: min(max(13rem, var(--need, 0px)), var(--sh) - 3rem, 100dvh - 2 * var(--top, 7rem) - 1rem);
   --cg: clamp(1rem, 1.4vw, 1.75rem);           /* between cards in a row */
   --rg: 1.25rem;                               /* between rows */
+  --label: clamp(11.5rem, 13vw, 15rem);        /* narrow labels, so cards left of the centre show */
   --sh: clamp(26rem, 100dvh - 9.5rem, 60rem);  /* stage height: the window below the header */
   --move: 0.45s cubic-bezier(0.2, 0.75, 0.25, 1);
   position: relative;
@@ -287,7 +300,8 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   height: var(--ch);
   padding: 0;
   border: 0;
-  transform: translateY(calc(var(--sh) / 2 - var(--i, 0) * (var(--ch) + var(--rg)) - var(--bh) / 2));
+  /* the window's middle, measured from the top of the stage */
+  transform: translateY(calc(50dvh - var(--top, 7rem) - var(--i, 0) * (var(--ch) + var(--rg)) - var(--bh) / 2));
   transition: transform var(--move), height var(--move);
 }
 .rows.deck .row.cur { height: var(--bh); }
@@ -300,7 +314,10 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   inset: 0 auto 0 calc(-1 * var(--gutter));
   align-self: stretch;       /* abspos boxes take align-self; the wide-screen rule says start */
   width: calc(var(--gutter) + var(--label) + 3rem);
-  align-items: center;
+  flex-direction: column;    /* the count goes under the name, which may wrap */
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.15rem;
   padding: 0 4.25rem 0 calc(var(--gutter) + 1.4rem);
   background: linear-gradient(to right, var(--bg) calc(100% - 3rem), transparent);
 }
@@ -312,8 +329,9 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   padding: 0;
   overflow: visible;
   scroll-snap-type: none;
-  /* the centre is that of the space right of the labels */
-  transform: translateX(calc(50% + var(--label) / 2 - var(--m, 0) * (var(--cw) + var(--cg)) - var(--wm) / 2));
+  /* the strip is as wide as the page's content, which is centred in the window, so
+     its middle is the window's */
+  transform: translateX(calc(50% - var(--m, 0) * (var(--cw) + var(--cg)) - var(--wm) / 2));
   transition: transform var(--move);
 }
 .rows.deck .row.cur .strip { --wm: var(--bw); }
@@ -333,7 +351,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   overflow: hidden;
   transition: border-color 0.12s, background-color var(--move);
 }
-.rows.deck .row:not(.cur) .card:not(:hover) { border-color: #3d3d3d; }
+.rows.deck .row:not(.cur) .card:not(:hover) { border-color: var(--line-dim); }
 /* nothing in a card shrinks to fit: a card too small for its text shows it clipped,
    which the browser tests catch */
 .rows.deck .card > * { flex-shrink: 0; }
@@ -388,15 +406,15 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   font-size: 0.95rem;
   transition: border-color 0.12s;
 }
-.entries > li:hover { border-color: #8f8f8f; }
-.entries > li:focus-within { border-color: var(--hi); box-shadow: 0 0 0 1px var(--hi); }
+.entries > li:hover { border-color: var(--blue); }
+.entries > li:focus-within { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink), var(--glow); }
 .entries > li > a.t:focus-visible { outline: none; }
 .entries .t { display: block; margin-bottom: 0.35rem; color: var(--hi); font-weight: 600; font-size: 1rem; text-decoration: none; }
 .entries .t:hover { background: none; color: var(--hi); }
 /* the title link covers the whole box; links inside the box stay clickable above it */
 .entries .t::before { content: ""; position: absolute; inset: 0; }
 .entries > li a:not(.t) { position: relative; z-index: 1; }
-.tier { font-style: normal; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.tier { font-style: normal; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); }
 .meta, .tags { display: block; margin-top: 0.45rem; font-size: 0.85rem; color: var(--dim); }
 .meta a { color: var(--muted); }
 
@@ -405,7 +423,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .dir li { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.6rem 0.25rem; border-bottom: 1px solid var(--rule); }
 .dir li > a:first-child { font-weight: 600; text-decoration: none; }
 .n { color: var(--dim); }
-.new { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.new { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); }
 
 .plain { list-style: none; padding: 0; }
 .plain li { padding: 0.2em 0; }
@@ -429,7 +447,7 @@ main > h2::before {
   counter-increment: sec;
   content: counter(sec, decimal-leading-zero) " / ";
   content: counter(sec, decimal-leading-zero) " / " / "";
-  color: var(--dim);
+  color: var(--pink);
   font-weight: 400;
 }
 
@@ -439,7 +457,7 @@ figcaption { font-size: 0.85rem; margin-top: 0.4em; color: var(--dim); }
 .figs { display: flex; flex-wrap: wrap; gap: 0 var(--gap); }
 
 code, pre { font-family: var(--mono); font-size: 0.92em; }
-code { overflow-wrap: anywhere; color: var(--hi); }
+code { overflow-wrap: anywhere; color: var(--green); }
 pre {
   background: var(--panel);
   border: 1px solid var(--rule);
@@ -447,7 +465,7 @@ pre {
   overflow-x: auto;
   line-height: 1.45;
 }
-pre code { overflow-wrap: normal; font-size: 1em; }
+pre code { overflow-wrap: normal; font-size: 1em; color: var(--fg); }
 
 /* experiments filter: space is reserved so nothing shifts, but the controls stay
    invisible (and out of the tab order) until the script marks them ready.
@@ -470,7 +488,7 @@ pre code { overflow-wrap: normal; font-size: 1em; }
   border-radius: 0;
   padding: 0.1em 0.5em;
 }
-.filter input:focus-visible, .filter select:focus-visible, .keys input:focus-visible { border-color: var(--hi); outline: 1px solid var(--hi); outline-offset: 0; }
+.filter input:focus-visible, .filter select:focus-visible, .keys input:focus-visible { border-color: var(--green); outline: 1px solid var(--green); outline-offset: 0; }
 [hidden] { display: none !important; }
 
 /* ---------- footer and key bar ---------- */
@@ -493,19 +511,19 @@ footer a { color: var(--muted); }
   margin: 0 calc(-1 * var(--gutter));
   padding: 0.7rem var(--gutter) calc(0.7rem + env(safe-area-inset-bottom, 0px));
   background: var(--bg);
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--pink);
   font-size: 0.9rem;
   color: var(--muted);
 }
 .keys p { margin: 0; }
 .keys .hints { display: flex; flex-wrap: wrap; gap: 0.2rem 2.2rem; }
 .keys .hints span { white-space: nowrap; }
-.keys kbd { font: inherit; color: var(--hi); }
+.keys kbd { font: inherit; color: var(--green); }
 .keys .pos { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .keys .find { display: none; flex: 1 1 22rem; align-items: center; gap: 0.75rem; max-width: 40rem; }
 .keys.searching .hints { display: none; }
 .keys.searching .find { display: flex; }
-.keys .find kbd { color: var(--hi); }
+.keys .find kbd { color: var(--green); }
 .keys .find output { color: var(--dim); white-space: nowrap; }
 
 /* touch screens: no key bar (unless a keyboard opened search), taller tap targets */

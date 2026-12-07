@@ -7,7 +7,7 @@
 //   text pages   j k : scroll    g G : top / end    Esc : up a level
 //
 // On wide screens with a mouse and keyboard the homepage is a deck (the .deck class;
-// the layout is in site.css). The selected card sits large in the middle of the window,
+// the layout is in site.css). The selected card sits large at the centre of the window,
 // every other row shows its remembered card in the same column, and moving slides the
 // rows so the next card passes through the centre. The deck opens on About, in the
 // middle of the middle row. A click on a card away from the centre brings it there; a
@@ -124,7 +124,12 @@
   // Hand the deck its indices (see site.css). `instant` applies them without animation.
   function layout(instant) {
     if (instant) rowsEl.classList.add('still');
-    if (deck && selected) rowsEl.style.setProperty('--need', need(selected) + 'px');
+    if (deck) {
+      // where the stage starts on the page, so site.css can put the centred card in
+      // the middle of the window (the header above it changes height with the width)
+      rowsEl.style.setProperty('--top', Math.round(rowsEl.getBoundingClientRect().top + window.scrollY) + 'px');
+      if (selected) rowsEl.style.setProperty('--need', need(selected) + 'px');
+    }
     rowsEl.style.setProperty('--i', Math.max(0, shownRows().indexOf(rows[cur.r])));
     rows.forEach(function (row, r) {
       var n = cardsIn(r).length;

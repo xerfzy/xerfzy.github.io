@@ -160,9 +160,13 @@ test('homepage has the required wording and no introduction paragraph', async ({
 // next card there. Reduced motion turns the slide off, so positions settle at once.
 const deckBox = (page) => page.evaluate(() => {
   const c = document.querySelector('.card.sel').getBoundingClientRect();
-  const s = document.querySelector('.rows').getBoundingClientRect();
   const others = [...document.querySelectorAll('.row.cur .card:not(.sel)')].map((n) => n.getBoundingClientRect().width);
-  return { x: (c.left + c.right) / 2, dy: (c.top + c.bottom) / 2 - (s.top + s.bottom) / 2, w: c.width, others: Math.max(...others) };
+  // offsets of the card's centre from the centre of the window
+  return {
+    dx: (c.left + c.right) / 2 - document.documentElement.clientWidth / 2,
+    dy: (c.top + c.bottom) / 2 - innerHeight / 2,
+    w: c.width, others: Math.max(...others),
+  };
 });
 const focusedTitle = (page) => page.evaluate(() => document.activeElement.querySelector('.tt')?.textContent.trim());
 
@@ -176,7 +180,8 @@ test('homepage deck: opens on About in the centre; arrows and hjkl slide the nex
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await expect(pos).toHaveText('5 / 9');
   const home = await deckBox(page);
-  expect(Math.abs(home.dy), 'About is centred vertically').toBeLessThan(2);
+  expect(Math.abs(home.dx), 'About is at the centre of the window').toBeLessThan(2);
+  expect(Math.abs(home.dy), 'About is at the centre of the window').toBeLessThan(2);
   expect(home.w, 'the centred card is the large one').toBeGreaterThan(home.others * 1.5);
 
   await page.keyboard.press('ArrowRight');
@@ -192,7 +197,7 @@ test('homepage deck: opens on About in the centre; arrows and hjkl slide the nex
   await page.keyboard.press('ArrowRight');                  // no wrap-around at the end of a row
   expect(await focusedTitle(page)).toBe('learning-opengl');
   const moved = await deckBox(page);
-  expect(Math.abs(moved.x - home.x), 'the centre stays put; the cards move').toBeLessThan(2);
+  expect(Math.abs(moved.dx), 'the centre stays put; the cards move').toBeLessThan(2);
   expect(Math.abs(moved.dy)).toBeLessThan(2);
   expect(moved.w).toBeGreaterThan(moved.others * 1.5);
   await page.keyboard.press('k');                           // Systems starts on its middle card
@@ -210,11 +215,13 @@ test('homepage deck: a click on a side card centres it, a click on the centred c
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('');
-  await page.locator('.rows .card', { hasText: 'role-specific' }).click();
-  await expect(page.locator('.card.sel .tt')).toHaveText('Resumes');
+  await page.locator('.rows .card', { hasText: 'Breast Cancer' }).click();   // in the row below About
+  await expect(page.locator('.card.sel .tt')).toHaveText('Breast Cancer Classification');
+  await expect(page.locator('.keys .pos')).toHaveText('6 / 9');
   expect(new URL(page.url()).pathname).toBe('/');
+  expect(Math.abs((await deckBox(page)).dx)).toBeLessThan(2);
   await page.locator('.card.sel').click();
-  await expect(page).toHaveURL(/\/resumes\/$/);
+  await expect(page).toHaveURL(/projects\/ai\/#breast-cancer-classification$/);
 });
 
 test('homepage deck: Tab moves the deck too, without scrolling the window away from it', async ({ page }) => {
@@ -232,7 +239,10 @@ test('homepage deck: Tab moves the deck too, without scrolling the window away f
     const s = document.querySelector('.rows').getBoundingClientRect();
     return s.top >= 0 && s.bottom <= innerHeight;
   }), { message: 'the whole stage is in view' }).toBe(true);
-  expect(Math.abs((await deckBox(page)).dy)).toBeLessThan(2);
+  await page.evaluate(() => scrollTo(0, 0));
+  const box = await deckBox(page);
+  expect(Math.abs(box.dx)).toBeLessThan(2);
+  expect(Math.abs(box.dy)).toBeLessThan(2);
 });
 
 test('homepage deck: the centred card has room for all its text at 1024, 1366 and 1920 px', async ({ page }) => {
