@@ -1,7 +1,7 @@
 /* xerf — single stylesheet. Terminal dashboard in ascii.rest's palette over an ASCII
-   space background (December 2026): its dark set, always, whatever the system's
-   setting: light monospace text and soft panels on near-black; the selected card and
-   the focused box invert to paper on ink. Colours are in :root, and the inverted surfaces swap them (see
+   space background (December 2026): its light set, always, whatever the system's
+   setting: ink monospace text and soft panels on paper; the selected card and the
+   focused box invert to paper on ink. Colours are in :root, and the inverted surfaces swap them (see
    "inverted" below). The space is drawn by assets/js/space.js on a canvas behind the
    page (see "space" below).
    The homepage is a set of rows (one per directory) whose cards scroll sideways, like
@@ -11,30 +11,29 @@
    keys.js also adds the key-hint bar. Every page works without the script. */
 
 :root {
-  /* ascii.rest's dark palette (paper, ink, text, soft, well and its #888 grey), copied
-     at the owner's request; the page is dark whatever the system's setting. The two
-     hairline tones are between paper and soft. Contrast ratios are on paper, then on
-     well (the card fill). */
-  --paper: #131518;
-  --ink: #e8ebef;
-  --text: #c3c9d1;
-  --soft: #8c95a1;
-  --well: #1a1d21;
+  /* ascii.rest's light palette (paper, ink, text, soft, well and its #666 grey),
+     copied at the owner's request; the page is light whatever the system's setting
+     (the owner tried the dark set and preferred this). The two hairline tones are
+     between paper and soft. Contrast ratios are on paper, then on well (the card fill). */
+  --paper: #f5f6f7;
+  --ink: #1e2125;
+  --text: #3b4149;
+  --soft: #5f6873;
+  --well: #eceef0;
   --bg: var(--paper);
-  --fg: var(--text);   /* body text (11:1, 10:1) */
-  --hi: var(--ink);    /* titles, links, focus, hover fill (15:1, 14:1) */
-  --muted: var(--soft);/* secondary text: tags, meta, navigation (6:1, 5.6:1) */
-  --dim: #888;         /* counts, dates, section numbers (5.3:1, 4.8:1): between
-                          ascii.rest's #848484 and #a7a7a7 */
+  --fg: var(--text);   /* body text (9.5:1, 8.7:1) */
+  --hi: var(--ink);    /* titles, links, focus, hover fill (15:1) */
+  --muted: var(--soft);/* secondary text: tags, meta, navigation (5.2:1, 4.7:1) */
+  --dim: #666;         /* counts, dates, section numbers (5.3:1, 4.9:1) */
   --line: var(--ink);  /* a hovered card, form fields */
-  --line-dim: #2e333a; /* resting cards, the key bar */
-  --rule: #23272d;     /* separators between rows and sections */
-  --glass: rgb(26 29 33 / 0.7); /* card fill: the well, with the space showing through */
-  --art: #6b737d;      /* the space's brightest glyphs (3.8:1); fainter ones are
-                          between this and paper */
+  --line-dim: #d3d7dc; /* resting cards, the key bar */
+  --rule: #e2e5e8;     /* separators between rows and sections */
+  --glass: rgb(236 238 240 / 0.7); /* card fill: the well, with the space showing through */
+  --art: #6b737d;      /* the space's darkest glyphs (4.4:1), dark enough to see; fainter
+                          ones are between this and paper */
   /* inside inverted boxes (paper on ink) */
-  --inv-soft: #5f6873; /* (4.7:1 on ink) */
-  --inv-rule: #c3c9d1;
+  --inv-soft: #8c95a1; /* (5.4:1 on ink) */
+  --inv-rule: #3b4149;
   --mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono",
           Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --gutter: clamp(1rem, 0.4rem + 2.4vw, 2.25rem);  /* side padding */
@@ -52,7 +51,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   background: var(--bg);
-  color-scheme: dark;
+  color-scheme: light;
   /* 16px on phones and tablets, growing to 17px on desktops (at the default browser size).
      Never below 16px: iOS Safari zooms the page when a smaller input gets focus. */
   font-size: clamp(1rem, 0.9rem + 0.25vw, 1.0625rem);
@@ -87,8 +86,8 @@ a[data-href] { cursor: pointer; }
 
 /* ---------- inverted ----------
    The selected card and the focused box: the same names, paper on ink, so everything
-   inside them follows (text, borders, badges, focus rings). Ink is the light colour,
-   so these boxes are light. */
+   inside them follows (text, borders, badges, focus rings). Ink is the dark colour,
+   so these boxes are dark. */
 .card.sel, .card:focus-visible, .entries > li:focus-within {
   --bg: var(--ink);
   --fg: var(--paper);  /* (15:1) */
@@ -118,8 +117,7 @@ a[data-href] { cursor: pointer; }
 @media print, (forced-colors: active) {
   .space { display: none; }
 }
-/* browsers skip backgrounds when printing, so light text would vanish on the white
-   sheet: print black on white */
+/* browsers skip backgrounds when printing: print black on white */
 @media print {
   :root {
     --paper: #fff; --ink: #000; --text: #000; --soft: #4d4d4d; --well: #fff;

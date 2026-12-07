@@ -51,7 +51,7 @@ for (const [name, path] of Object.entries(PAGES)) {
   });
 }
 
-test('dark whatever the system setting; space background behind every page, in the page colours, only the black hole moving, still with reduced motion, not printed', async ({ browser }) => {
+test('light whatever the system setting; space background behind every page, in the page colours, only the black hole moving, still with reduced motion, not printed', async ({ browser }) => {
   for (const [reducedMotion, colorScheme] of [['no-preference', 'light'], ['reduce', 'dark']]) {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion, colorScheme });
     const page = await ctx.newPage();
@@ -68,9 +68,9 @@ test('dark whatever the system setting; space background behind every page, in t
       expect(c[1].w * c[1].h, `${path}: the black hole's canvas is small`).toBeLessThan((1366 * 768) / 3);
     }
     await page.goto('about/');
-    // ascii.rest's dark set, with the system set to light too
+    // ascii.rest's light set, with the system set to dark too
     expect(await page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).color]), colorScheme)
-      .toEqual(['rgb(19, 21, 24)', 'rgb(195, 201, 209)']);
+      .toEqual(['rgb(245, 246, 247)', 'rgb(59, 65, 73)']);
     const look = () => page.evaluate(() => {
       const [sky, hole] = document.querySelectorAll('canvas.space');
       const s = getComputedStyle(document.documentElement);
