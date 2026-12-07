@@ -37,12 +37,54 @@ for (const [name, path] of Object.entries(PAGES)) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(path);
+    // axe cannot see through a canvas and would leave the contrast of all text over the
+    // space background unchecked; text is measured against the page's black instead
+    // (the drawing's brightest grey is #6c6c6c, on which white text is still 5:1)
+    await page.evaluate(() => { document.querySelector('canvas.space').style.display = 'none'; });
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
     const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
     expect(summary, path).toEqual([]);
     expect(errors, path).toEqual([]);
   });
 }
+
+test('space background: behind the page on every page, moving, still with reduced motion, not printed', async ({ browser }) => {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion });
+    const page = await ctx.newPage();
+    for (const path of Object.values(PAGES)) {
+      await page.goto(path);
+      const c = await page.evaluate(() => {
+        const el = document.querySelector('canvas.space');
+        const s = getComputedStyle(el);
+        return { hidden: el.getAttribute('aria-hidden'), position: s.position, z: s.zIndex, w: el.width, h: el.height };
+      });
+      expect(c, path).toEqual({ hidden: 'true', position: 'fixed', z: '-1', w: 1366, h: 768 });
+    }
+    await page.goto('about/');
+    // the black hole is drawn to the right of the text column
+    const lit = () => page.evaluate(() => {
+      const el = document.querySelector('canvas.space');
+      const d = el.getContext('2d').getImageData(Math.round(el.width * 0.6), Math.round(el.height * 0.3), Math.round(el.width * 0.38), Math.round(el.height * 0.44)).data;
+      let n = 0, max = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i] > 0) n++; max = Math.max(max, d[i]); }
+      return { n, max, url: el.toDataURL() };
+    });
+    const a = await lit();
+    await page.waitForTimeout(600);
+    const b = await lit();
+    expect(a.n, reducedMotion).toBeGreaterThan(2000);
+    expect(a.max, 'dim: the brightest glyph is #6c6c6c').toBeLessThanOrEqual(0x6c);
+    if (reducedMotion === 'reduce') expect(b.url, 'still').toBe(a.url);
+    else expect(b.url, 'moving').not.toBe(a.url);
+    await page.emulateMedia({ media: 'print' });
+    expect(await page.locator('canvas.space').isVisible()).toBe(false);
+    // paper is white: the page prints black text
+    expect(await page.evaluate(() => [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('.facts dt')).color]))
+      .toEqual(['rgb(0, 0, 0)', 'rgb(94, 94, 94)']);
+    await ctx.close();
+  }
+});
 
 // Phones and docks cover the bottom of the screen, so on long pages the footer must
 // end well above the viewport edge, and "Last updated <date>" must not split.
@@ -151,7 +193,9 @@ test('homepage has the required wording and no introduction paragraph', async ({
   await expect(page.locator('h1 abbr')).toHaveAttribute('title', 'Keep It Secure, Performant');
   await expect(page.locator('nav.main')).toHaveText('Projects Experiments About Resumes');
   expect(await page.locator('main p').count()).toBe(0);
-  expect(await page.locator('img, canvas, video').count()).toBe(0);
+  // no pictures; the one canvas is the space background, which is decoration
+  expect(await page.locator('img, video, canvas:not(.space)').count()).toBe(0);
+  await expect(page.locator('canvas.space')).toHaveAttribute('aria-hidden', 'true');
 });
 
 // The homepage moves like the niri window manager: rows are workspaces, cards are
