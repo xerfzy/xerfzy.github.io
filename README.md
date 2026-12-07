@@ -16,7 +16,7 @@ sitemap.xml, robots.txt         edit by hand when you add or remove a page
 
 assets/css/site.css             the only stylesheet (colours are at the top, in :root)
 assets/js/keys.js               keyboard movement, the homepage deck and the key-hint bar, on every page; pages work without it
-assets/js/space.js              the space background (ASCII stars and black hole) on a canvas behind every page
+assets/js/space.js              the space background: ascii.rest's starfield and black hole (MIT, notice in the file) on a canvas behind every page
 assets/js/filter.js             Experiments filter; the page works without it
 assets/images/                  project images (WebP)
 assets/documents/               patent publication PDF

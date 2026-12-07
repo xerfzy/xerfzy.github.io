@@ -31,26 +31,29 @@ for (const [name, path] of Object.entries(PAGES)) {
     }
   });
 
-  test(`${name}: axe finds no violations, no console or CSP errors`, async ({ page }) => {
+  test(`${name}: axe finds no violations in the light and dark sets, no console or CSP errors`, async ({ page }) => {
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1366, height: 900 });
-    await page.goto(path);
-    // axe cannot see through a canvas and would leave the contrast of all text over the
-    // space background unchecked; text is measured against the page's black instead
-    // (the drawing's brightest grey is #6c6c6c, on which white text is still 5:1)
-    await page.evaluate(() => { document.querySelector('canvas.space').style.display = 'none'; });
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-    const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-    expect(summary, path).toEqual([]);
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(path);
+      // axe cannot see through a canvas and would leave the contrast of all text over
+      // the space background unchecked; text is measured against the page colour
+      // instead (the drawing is one quiet tone, --art)
+      await page.evaluate(() => { document.querySelector('canvas.space').style.display = 'none'; });
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+      const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+      expect(summary, `${path} (${colorScheme})`).toEqual([]);
+    }
     expect(errors, path).toEqual([]);
   });
 }
 
-test('space background: behind the page on every page, moving, still with reduced motion, not printed', async ({ browser }) => {
-  for (const reducedMotion of ['no-preference', 'reduce']) {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion });
+test('space background: behind every page, in the page colours, moving, still with reduced motion, not printed', async ({ browser }) => {
+  for (const [reducedMotion, colorScheme] of [['no-preference', 'light'], ['reduce', 'dark']]) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion, colorScheme });
     const page = await ctx.newPage();
     for (const path of Object.values(PAGES)) {
       await page.goto(path);
@@ -62,19 +65,31 @@ test('space background: behind the page on every page, moving, still with reduce
       expect(c, path).toEqual({ hidden: 'true', position: 'fixed', z: '-1', w: 1366, h: 768 });
     }
     await page.goto('about/');
-    // the black hole is drawn to the right of the text column
-    const lit = () => page.evaluate(() => {
+    // the black hole is traced once the page is idle
+    await page.waitForFunction(() => document.querySelector('canvas.space').dataset.hole === 'drawn');
+    const look = () => page.evaluate(() => {
       const el = document.querySelector('canvas.space');
-      const d = el.getContext('2d').getImageData(Math.round(el.width * 0.6), Math.round(el.height * 0.3), Math.round(el.width * 0.38), Math.round(el.height * 0.44)).data;
-      let n = 0, max = 0;
-      for (let i = 0; i < d.length; i += 4) { if (d[i] > 0) n++; max = Math.max(max, d[i]); }
-      return { n, max, url: el.toDataURL() };
+      const s = getComputedStyle(document.documentElement);
+      const red = (v) => parseInt(v.trim().slice(1, 3), 16); // of a #rrggbb colour
+      const bg = red(s.getPropertyValue('--paper')), art = red(s.getPropertyValue('--art'));
+      const lo = Math.min(bg, art) - 2, hi = Math.max(bg, art) + 2;
+      const g = el.getContext('2d');
+      // nothing but the page colour, the art colour and the blends between them
+      const all = g.getImageData(0, 0, el.width, el.height).data;
+      let stray = 0;
+      for (let i = 0; i < all.length; i += 4) if (all[i] < lo || all[i] > hi) stray++;
+      // the black hole, right of the text column around the window's middle
+      const d = g.getImageData(Math.round(el.width * 0.62), Math.round(el.height * 0.3), Math.round(el.width * 0.36), Math.round(el.height * 0.4)).data;
+      let lit = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - bg) > 2) lit++;
+      return { stray, lit, url: el.toDataURL() };
     });
-    const a = await lit();
+    const a = await look();
     await page.waitForTimeout(600);
-    const b = await lit();
-    expect(a.n, reducedMotion).toBeGreaterThan(2000);
-    expect(a.max, 'dim: the brightest glyph is #6c6c6c').toBeLessThanOrEqual(0x6c);
+    const b = await look();
+    expect(a.stray, `${colorScheme}: only the page and art colours`).toBe(0);
+    // about 5000 with the black hole, under 300 with the stars alone
+    expect(a.lit, `${colorScheme}: the black hole is drawn`).toBeGreaterThan(2000);
     if (reducedMotion === 'reduce') expect(b.url, 'still').toBe(a.url);
     else expect(b.url, 'moving').not.toBe(a.url);
     await page.emulateMedia({ media: 'print' });
