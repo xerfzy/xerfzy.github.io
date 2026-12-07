@@ -15,8 +15,8 @@ resumes/index.html              Resumes page; the PDFs are in resumes/pdf/
 sitemap.xml, robots.txt         edit by hand when you add or remove a page
 
 assets/css/site.css             the only stylesheet (colours are at the top, in :root)
-assets/js/keys.js               keyboard movement, the homepage deck and the key-hint bar, on every page; pages work without it
-assets/js/space.js              the space background (ASCII stars and black hole) on a canvas behind every page
+assets/js/keys.js               keyboard movement, the homepage deck, the key-hint bar and fast link opening, on every page; pages work without it
+assets/js/space.js              the space background (ASCII stars and black hole) on two canvases behind every page
 assets/js/filter.js             Experiments filter; the page works without it
 assets/images/                  project images (WebP)
 assets/documents/               patent publication PDF
@@ -90,4 +90,4 @@ GitHub Pages cannot set HTTP headers. The CSP is therefore a `<meta>` tag, and `
 
 ## Instant navigation
 
-`keys.js` gets the next page before it is opened. In Chromium browsers, speculation rules prerender a page of the site while the pointer rests on its link or presses it, and fetch the page whose link the keyboard has selected (on the deck, also the centred card on load). Other browsers fetch the page into the HTTP cache on hover and touch. PDFs are never fetched ahead. The pages keep no `unload` handlers, so Back and Forward come from the browser's back/forward cache.
+`keys.js` gets the next page before it is opened. In Chromium browsers, speculation rules prerender a page of the site while the pointer rests on its link (added by `keys.js` after 200 ms, since it sets the `href` aside then so the browser shows no address in the corner; see `docs/CONTENT_DECISIONS.md`) or a finger presses it, and fetch the page whose link the keyboard has selected (on the deck, also the centred card on load). Other browsers fetch the page into the HTTP cache on hover and touch. PDFs are never fetched ahead. The pages keep no `unload` handlers, so Back and Forward come from the browser's back/forward cache.

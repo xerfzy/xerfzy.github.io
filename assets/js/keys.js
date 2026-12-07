@@ -88,6 +88,7 @@
   var visible = function (el) { return !el.closest('[hidden]'); };
   var deck = false; // homepage shown as a deck (set below)
   function reveal(el) {
+    beforeFocus(el); // no address in the corner (below)
     el.focus({ preventScroll: true });
     if (deck) showStage();
     else el.scrollIntoView({ behavior: motion(), block: 'nearest', inline: 'nearest' });
@@ -101,13 +102,126 @@
     return el && el.closest && el.closest('input, select, textarea, [contenteditable=""], [contenteditable="true"]');
   }
 
+  // ---- no address in the corner ------------------------------------------------
+  // Browsers show a link's address in the bottom corner while the pointer rests on it
+  // or the keyboard has focused it, and the deck keeps a card focused, so an address
+  // sat over the key bar all the time. The owner asked for it gone. A link with no
+  // href has no address to show, so a link sets its href aside (in data-href, with
+  // role="link" and tabindex="0" so it stays a link in the Tab order and to screen
+  // readers, and site.css keeps its pointer cursor) before the browser would look:
+  //   - pointer: on pointerover, which comes before Firefox's mouseover (where it shows
+  //     the address) and before Chromium's look after the pointer event;
+  //   - keyboard: before focus moves, for the arrow keys (reveal) and for the stop Tab
+  //     is about to reach; Firefox shows the address as focus arrives, before any
+  //     focus handler, and clears it on blur only if the link has its href then.
+  // A link that gets focus with its href anyway (focus from elsewhere) keeps it until
+  // it loses focus, so the browser can clear what it showed. The href comes back as
+  // a click or middle click is handled (both engines read it after the page's click
+  // handlers), for the right-click menu, for Enter and when the link is left, so
+  // opening links stays the browser's own: new tabs, Ctrl/⌘ and Shift, "copy link".
+  // Touch has no corner address and is left alone; without this script links are plain.
+  function address(a) { // a link's URL, wherever its href is
+    var href = a && (a.getAttribute('href') || a.getAttribute('data-href'));
+    return href ? new URL(href, doc.baseURI) : null;
+  }
+  var linkOf = function (el) { return el && el.closest ? el.closest('a[href], a[data-href]') : null; };
+  var held = null; // focused with its href: it keeps it until it loses focus
+  var ahead = null; // set aside for the stop Tab is about to reach
+  function aside(a) {
+    var href = a.getAttribute('href');
+    if (href === null || a === held) return;
+    a.setAttribute('data-href', href);
+    a.setAttribute('role', 'link');
+    a.setAttribute('tabindex', '0');
+    a.setAttribute('draggable', 'true');
+    a.removeAttribute('href');
+  }
+  function back(a) {
+    var href = a.getAttribute('data-href');
+    if (href === null) return;
+    a.setAttribute('href', href);
+    a.removeAttribute('data-href');
+    a.removeAttribute('role');
+    a.removeAttribute('tabindex');
+    a.removeAttribute('draggable');
+  }
+  // before focusing a link from a key (see reveal)
+  function beforeFocus(el) {
+    if (el && el.tagName === 'A' && el !== doc.activeElement) aside(el);
+  }
+  // pointerover for each link entered and for content moving under a still pointer,
+  // pointermove for coming back from a menu or a new tab
+  function rest(e) {
+    if (e.pointerType === 'touch' || e.buttons) return;
+    var a = linkOf(e.target);
+    if (a) aside(a);
+  }
+  doc.addEventListener('pointerover', rest);
+  doc.addEventListener('pointermove', rest);
+  doc.addEventListener('pointerout', function (e) {
+    var a = linkOf(e.target);
+    if (a && !(e.relatedTarget && a.contains(e.relatedTarget)) && a !== doc.activeElement) back(a);
+  });
+  // the middle button: back now, so Windows does not start autoscroll on a non-link
+  doc.addEventListener('pointerdown', function (e) {
+    var a = e.button === 1 && linkOf(e.target);
+    if (a) back(a);
+  });
+  function opening(e) {
+    var a = linkOf(e.target);
+    if (a && !e.defaultPrevented) back(a);
+  }
+  doc.addEventListener('click', opening);
+  doc.addEventListener('auxclick', opening);
+  doc.addEventListener('contextmenu', opening); // the menu offers to open or copy it
+  doc.addEventListener('dragstart', function (e) {
+    var a = linkOf(e.target);
+    if (!a || !a.hasAttribute('data-href')) return;
+    var url = address(a).href;
+    e.dataTransfer.setData('text/uri-list', url);
+    e.dataTransfer.setData('text/plain', url);
+  });
+  // the stop Tab goes to: the focusable elements in page order (this site sets no
+  // positive tabindex). A wrong guess only means that link shows its address.
+  var STOPS = 'a[href], a[data-href], button, input, select, textarea, summary, iframe, [tabindex]';
+  function nextStop(from, backwards) {
+    var all = arr(doc.querySelectorAll(STOPS)).filter(function (el) {
+      return el.tabIndex >= 0 && !el.disabled && el.type !== 'hidden' && el.getClientRects().length && !el.closest('[inert]');
+    });
+    var i = all.indexOf(from);
+    if (i < 0) return backwards ? all[all.length - 1] : all[0];
+    return all[i + (backwards ? -1 : 1)];
+  }
+  doc.addEventListener('keydown', function (e) {
+    var a = doc.activeElement;
+    if (e.key === 'Enter' && a && a.hasAttribute && a.hasAttribute('data-href')) back(a);
+    else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      var next = nextStop(a, e.shiftKey);
+      if (next && next.tagName === 'A' && next.hasAttribute('href')) { aside(next); ahead = next; }
+    }
+  }, true);
+  doc.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (ahead && ahead !== el && !ahead.matches(':hover')) back(ahead);
+    ahead = null;
+    if (el.tagName === 'A' && el.hasAttribute('href')) held = el;
+  });
+  doc.addEventListener('focusout', function (e) {
+    var a = linkOf(e.target);
+    if (!a) return;
+    if (a === held) held = null;
+    else if (!a.matches(':hover')) back(a);
+  });
+
   // ---- instant navigation ------------------------------------------------------
   // The pages are a few kilobytes, so the wait after a click is the network round
   // trip. Browsers with speculation rules (Chromium) prerender a page of this site
   // while the pointer rests on its link or presses it, and fetch the page whose link
   // the keyboard has selected, so it opens at once; the page's CSP allows these rules
-  // ('inline-speculation-rules'). Other browsers fetch the page into the HTTP cache
-  // on hover, touch or keyboard selection instead. PDFs are left alone.
+  // ('inline-speculation-rules'). The rule for a link the pointer rests on is added
+  // here, after the same 200ms the browser's own hover rule waits, because that rule
+  // only sees links with an href (see above). Other browsers fetch the page into the
+  // HTTP cache on hover, touch or keyboard selection instead. PDFs are left alone.
   var speculation = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'));
   function rules(json) {
     var s = doc.createElement('script');
@@ -117,13 +231,16 @@
     return s;
   }
   function sitePage(a) {
-    return a && a.href && a.origin === location.origin && a.pathname !== location.pathname && !/\.pdf$/i.test(a.pathname);
+    var u = address(a);
+    return !!u && u.origin === location.origin && u.pathname !== location.pathname && !/\.pdf$/i.test(u.pathname);
   }
   var warmed = {};
   function prefetch(a) {
-    if (!sitePage(a) || warmed[a.href]) return;
-    warmed[a.href] = true;
-    window.fetch(a.href, { credentials: 'same-origin', priority: 'low' }).catch(function () {});
+    if (!sitePage(a)) return;
+    var url = address(a).href;
+    if (warmed[url]) return;
+    warmed[url] = true;
+    window.fetch(url, { credentials: 'same-origin', priority: 'low' }).catch(function () {});
   }
   var keyRule = null, keyTimer = 0;
   // the link the keyboard rests on, after a short pause so holding an arrow key down
@@ -136,18 +253,30 @@
       // a fetch, not a prerender: cheap enough to change on every pause while the
       // keyboard walks the deck. One at a time; a fetched page stays usable.
       if (keyRule) keyRule.remove();
-      keyRule = rules({ prefetch: [{ urls: [a.href] }] });
+      keyRule = rules({ prefetch: [{ urls: [address(a).href] }] });
     }, 150);
   }
+  // the link the pointer rests on: one prerender at a time
+  var hovered = null, hoverTimer = 0, hoverRule = null, hoverURL = '';
+  doc.addEventListener('pointerover', function (e) {
+    var a = linkOf(e.target);
+    if (a === hovered) return;
+    hovered = a;
+    window.clearTimeout(hoverTimer);
+    if (!sitePage(a)) return;
+    hoverTimer = window.setTimeout(function () {
+      if (!speculation) { prefetch(a); return; }
+      var url = address(a).href;
+      if (url === hoverURL) return;
+      if (hoverRule) hoverRule.remove();
+      hoverRule = rules({ prerender: [{ urls: [url] }] });
+      hoverURL = url;
+    }, speculation ? 200 : 65);
+  });
   if (speculation) {
+    // links with an href (touch, or without this script's help) get the browser's own
     rules({ prerender: [{ where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/*.pdf' } }] }, eagerness: 'moderate' }] });
   } else {
-    var hoverTimer = 0;
-    doc.addEventListener('pointerover', function (e) {
-      var a = e.target.closest && e.target.closest('a');
-      window.clearTimeout(hoverTimer);
-      if (a) hoverTimer = window.setTimeout(function () { prefetch(a); }, 65);
-    });
     doc.addEventListener('touchstart', function (e) {
       prefetch(e.target.closest && e.target.closest('a'));
     }, { passive: true });

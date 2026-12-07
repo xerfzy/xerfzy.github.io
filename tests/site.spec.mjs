@@ -31,54 +31,77 @@ for (const [name, path] of Object.entries(PAGES)) {
     }
   });
 
-  test(`${name}: axe finds no violations, no console or CSP errors`, async ({ page }) => {
+  test(`${name}: axe finds no violations with the system set to light or dark, no console or CSP errors`, async ({ page }) => {
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1366, height: 900 });
-    await page.goto(path);
-    // axe cannot see through a canvas and would leave the contrast of all text over the
-    // space background unchecked; text is measured against the page's black instead
-    // (the drawing's brightest grey is #6c6c6c, on which white text is still 5:1)
-    await page.evaluate(() => { document.querySelector('canvas.space').style.display = 'none'; });
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-    const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-    expect(summary, path).toEqual([]);
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(path);
+      // axe cannot see through a canvas and would leave the contrast of all text over
+      // the space background unchecked; text is measured against the page colour
+      // instead (the drawing is one quiet tone, --art)
+      await page.evaluate(() => { for (const c of document.querySelectorAll('canvas.space')) c.style.display = 'none'; });
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+      const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+      expect(summary, `${path} (${colorScheme})`).toEqual([]);
+    }
     expect(errors, path).toEqual([]);
   });
 }
 
-test('space background: behind the page on every page, moving, still with reduced motion, not printed', async ({ browser }) => {
-  for (const reducedMotion of ['no-preference', 'reduce']) {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion });
+test('dark whatever the system setting; space background behind every page, in the page colours, only the black hole moving, still with reduced motion, not printed', async ({ browser }) => {
+  for (const [reducedMotion, colorScheme] of [['no-preference', 'light'], ['reduce', 'dark']]) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion, colorScheme });
     const page = await ctx.newPage();
     for (const path of Object.values(PAGES)) {
       await page.goto(path);
-      const c = await page.evaluate(() => {
-        const el = document.querySelector('canvas.space');
-        const s = getComputedStyle(el);
-        return { hidden: el.getAttribute('aria-hidden'), position: s.position, z: s.zIndex, w: el.width, h: el.height };
-      });
-      expect(c, path).toEqual({ hidden: 'true', position: 'fixed', z: '-1', w: 1366, h: 768 });
+      const c = await page.evaluate(() => [...document.querySelectorAll('canvas.space')].map((el) => {
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return { hidden: el.getAttribute('aria-hidden'), position: s.position, z: s.zIndex, w: el.width, h: el.height, cssW: Math.round(r.width) };
+      }));
+      expect(c.length, path).toBe(2);
+      expect(c[0], `${path}: the stars fill the window`).toEqual({ hidden: 'true', position: 'fixed', z: '-1', w: 1366, h: 768, cssW: 1366 });
+      // the black hole's canvas covers only the black hole: under a third of the window
+      expect(c[1], path).toMatchObject({ hidden: 'true', position: 'fixed', z: '-1' });
+      expect(c[1].w * c[1].h, `${path}: the black hole's canvas is small`).toBeLessThan((1366 * 768) / 3);
     }
     await page.goto('about/');
-    // the black hole is drawn to the right of the text column
-    const lit = () => page.evaluate(() => {
-      const el = document.querySelector('canvas.space');
-      const d = el.getContext('2d').getImageData(Math.round(el.width * 0.6), Math.round(el.height * 0.3), Math.round(el.width * 0.38), Math.round(el.height * 0.44)).data;
-      let n = 0, max = 0;
-      for (let i = 0; i < d.length; i += 4) { if (d[i] > 0) n++; max = Math.max(max, d[i]); }
-      return { n, max, url: el.toDataURL() };
+    // ascii.rest's dark set, with the system set to light too
+    expect(await page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).color]), colorScheme)
+      .toEqual(['rgb(19, 21, 24)', 'rgb(195, 201, 209)']);
+    const look = () => page.evaluate(() => {
+      const [sky, hole] = document.querySelectorAll('canvas.space');
+      const s = getComputedStyle(document.documentElement);
+      const red = (v) => parseInt(v.trim().slice(1, 3), 16); // of a #rrggbb colour
+      const bg = red(s.getPropertyValue('--paper')), art = red(s.getPropertyValue('--art'));
+      const lo = Math.min(bg, art) - 2, hi = Math.max(bg, art) + 2;
+      const count = (el) => {
+        const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+        let stray = 0, lit = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i] < lo || d[i] > hi) stray++;
+          if (Math.abs(d[i] - bg) > 2) lit++;
+        }
+        return { stray, lit };
+      };
+      const r = hole.getBoundingClientRect();
+      return { sky: count(sky), hole: count(hole), right: r.left > innerWidth / 2, skyUrl: sky.toDataURL(), holeUrl: hole.toDataURL() };
     });
-    const a = await lit();
+    const a = await look();
     await page.waitForTimeout(600);
-    const b = await lit();
-    expect(a.n, reducedMotion).toBeGreaterThan(2000);
-    expect(a.max, 'dim: the brightest glyph is #6c6c6c').toBeLessThanOrEqual(0x6c);
-    if (reducedMotion === 'reduce') expect(b.url, 'still').toBe(a.url);
-    else expect(b.url, 'moving').not.toBe(a.url);
+    const b = await look();
+    // nothing but the page colour, the art colour and the blends between them
+    expect(a.sky.stray + a.hole.stray, `${colorScheme}: only the page and art colours`).toBe(0);
+    expect(a.sky.lit, `${colorScheme}: stars are drawn`).toBeGreaterThan(200);
+    expect(a.hole.lit, `${colorScheme}: the black hole is drawn`).toBeGreaterThan(5000);
+    expect(a.right, 'the black hole is right of the text column').toBe(true);
+    expect(b.skyUrl, 'the stars never change').toBe(a.skyUrl);
+    if (reducedMotion === 'reduce') expect(b.holeUrl, 'still').toBe(a.holeUrl);
+    else expect(b.holeUrl, 'the disk turns').not.toBe(a.holeUrl);
     await page.emulateMedia({ media: 'print' });
-    expect(await page.locator('canvas.space').isVisible()).toBe(false);
+    expect(await page.locator('canvas.space').evaluateAll((els) => els.map((el) => getComputedStyle(el).display))).toEqual(['none', 'none']);
     // paper is white: the page prints black text
     expect(await page.evaluate(() => [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('.facts dt')).color]))
       .toEqual(['rgb(0, 0, 0)', 'rgb(94, 94, 94)']);
@@ -193,9 +216,9 @@ test('homepage has the required wording and no introduction paragraph', async ({
   await expect(page.locator('h1 abbr')).toHaveAttribute('title', 'Keep It Secure, Performant');
   await expect(page.locator('nav.main')).toHaveText('Projects Experiments About Resumes');
   expect(await page.locator('main p').count()).toBe(0);
-  // no pictures; the one canvas is the space background, which is decoration
+  // no pictures; the only canvases are the space background, which is decoration
   expect(await page.locator('img, video, canvas:not(.space)').count()).toBe(0);
-  await expect(page.locator('canvas.space')).toHaveAttribute('aria-hidden', 'true');
+  expect(await page.locator('canvas.space').evaluateAll((els) => els.map((el) => el.getAttribute('aria-hidden')))).toEqual(['true', 'true']);
 });
 
 // The homepage moves like the niri window manager: rows are workspaces, cards are
@@ -327,6 +350,83 @@ test('homepage strips: below 64rem the rows scroll sideways and each row remembe
   expect(await focusedTitle(page)).toMatch(/^censface-cpp/);
   await page.keyboard.press('j');
   expect(await focusedTitle(page)).toBe('learning-opengl');
+});
+
+// The browser shows a link's address in the bottom corner on hover and keyboard focus;
+// keys.js sets the href aside then (the owner asked for no address there).
+test('links: no address while pointed at or focused; clicks, middle and Ctrl clicks, right clicks and Enter still work', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('');
+  const state = (sel) => page.locator(sel).evaluate((a) => ({ href: a.getAttribute('href'), aside: a.getAttribute('data-href'), role: a.getAttribute('role'), tab: a.getAttribute('tabindex'), cursor: getComputedStyle(a).cursor }));
+  const about = '.rows .card.sel';
+  const rest = { href: './about/', aside: null, role: null, tab: null, cursor: 'pointer' };
+  const held = { href: null, aside: './about/', role: 'link', tab: '0', cursor: 'pointer' };
+  expect(await state(about)).toEqual(rest);
+  // whether a link had its href as focus or mouseover reached it: the moment Firefox
+  // shows the address (Chromium looks later)
+  await page.evaluate(() => {
+    window.seen = [];
+    for (const type of ['focus', 'mouseover']) {
+      document.addEventListener(type, (e) => {
+        const a = e.target.closest && e.target.closest('a');
+        if (a) window.seen.push(`${type} ${a.textContent.trim().slice(0, 12)} ${a.hasAttribute('href') ? 'HREF' : 'none'}`);
+      }, true);
+    }
+  });
+  await page.locator(about).hover();
+  expect(await state(about), 'pointed at').toEqual(held);
+  await page.mouse.move(683, 880);                          // the key bar
+  expect(await state(about), 'left').toEqual(rest);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator(about)).toBeFocused();
+  expect(await state(about), 'focused from the keyboard').toEqual(held);
+  await page.keyboard.press('ArrowRight');
+  expect(await state('.rows .card:has(.tt:text-is("About"))'), 'focus moved on').toEqual(rest);
+  await page.keyboard.press('ArrowLeft');
+  const seen = await page.evaluate(() => window.seen);
+  expect(seen.length).toBeGreaterThan(3);
+  expect(seen.filter((x) => x.endsWith('HREF')), 'no href as focus or mouseover arrived').toEqual([]);
+
+  // a right click finds the href back, for the menu's "open in new tab" and "copy link"
+  await page.locator(about).click({ button: 'right' });
+  expect((await state(about)).href).toBe('./about/');
+  // middle and Ctrl clicks open a new tab, as usual
+  for (const how of [{ button: 'middle' }, { modifiers: ['ControlOrMeta'] }]) {
+    const tab = context.waitForEvent('page');
+    await page.locator(about).click(how);
+    await expect(await tab).toHaveURL(/\/about\/$/);
+    expect(new URL(page.url()).pathname, 'this tab stays').toBe('/');
+  }
+  // a click from elsewhere (a screen reader's default action) while the href is aside
+  await page.locator(about).hover();
+  expect((await state(about)).href).toBe(null);
+  await page.locator(about).dispatchEvent('click');
+  await expect(page).toHaveURL(/\/about\/$/);
+
+  // Tab: the link it reaches has no href by the time focus arrives
+  await page.mouse.move(683, 880);
+  const projects = 'nav.main a:text-is("Projects")';
+  await page.evaluate(() => {
+    window.seen = [];
+    document.addEventListener('focus', (e) => { if (e.target.tagName === 'A') window.seen.push(`focus ${e.target.hasAttribute('href') ? 'HREF' : 'none'}`); }, true);
+  });
+  for (let i = 0; i < 5 && !(await page.locator(projects).evaluate((a) => a === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(page.locator(projects)).toBeFocused();
+  expect(await page.evaluate(() => window.seen.filter((x) => x.startsWith('focus') && x.endsWith('HREF'))), 'Tab').toEqual([]);
+  expect(await state(projects)).toMatchObject({ href: null, aside: '../projects/', role: 'link', tab: '0' });
+  expect(await state('nav.main a:text-is("Experiments")'), 'the link left behind').toMatchObject({ href: '../experiments/', aside: null });
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\/$/);
+
+  // a link focused from elsewhere keeps its href until it loses focus (Firefox shows
+  // the address as focus arrives and clears it on blur only from a link with an href)
+  await page.locator('nav.main a', { hasText: 'About' }).focus();
+  await page.locator('nav.main a', { hasText: 'About' }).hover();
+  expect((await state('nav.main a:text-is("About")')).href).toBe('../about/');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/about\/$/);
 });
 
 test('homepage: Enter opens the card shown as selected (About) before any other key', async ({ page }) => {
