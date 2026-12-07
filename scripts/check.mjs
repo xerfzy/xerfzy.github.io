@@ -118,6 +118,20 @@ for (const f of htmlFiles) {
       for (const s of slugs) if (!ids.has(s)) fail('counts', `${name}: card ${s} is not an entry on ${file}`);
     }
   }
+  // A card's description (.ds, shown on the deck's centred card) is copied from its
+  // entry on the row's directory page, so the two must not drift apart.
+  const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  for (const row of rows) {
+    const dir = (row.match(/<h2 id="[^"]+"><a href="\.\/([^"]+)">/) || [])[1];
+    if (!dir) continue;
+    const page = read(path.join(ROOT, dir, 'index.html'));
+    for (const m of row.matchAll(/<a class="card" href="([^"]+)">[\s\S]*?<span class="ds">([\s\S]*?)<\/span><\/a>/g)) {
+      const id = (m[1].match(/#(.+)$/) || m[1].match(/^\.\/projects\/([^/]+)\/$/) || [])[1];
+      const entry = id && page.match(new RegExp(`<li id="${id}">([\\s\\S]*?)</li>`));
+      if (!entry) continue; // records that are not list entries (the patent) are written for the card
+      if (!plain(entry[1]).includes(plain(m[2]))) fail('counts', `card ${id}: its description is not in ${dir}index.html#${id}`);
+    }
+  }
   // the Experiments card states its entry count
   const exp = home.match(/<a class="card" href="\.\/experiments\/">[\s\S]*?(\d+) entries/);
   const expListed = entriesOn('experiments/index.html', 'experiments/');

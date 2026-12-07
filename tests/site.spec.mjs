@@ -155,44 +155,130 @@ test('homepage has the required wording and no introduction paragraph', async ({
 });
 
 // The homepage moves like the niri window manager: rows are workspaces, cards are
-// columns on a strip that scrolls sideways, and each row remembers its focused card.
-test('homepage: arrows and hjkl move between rows and cards, each row remembers its card', async ({ page }) => {
+// columns, and each row remembers its focused card. On wide screens with a mouse it is
+// a deck: the selected card sits large in the middle and the rows slide to bring the
+// next card there. Reduced motion turns the slide off, so positions settle at once.
+const deckBox = (page) => page.evaluate(() => {
+  const c = document.querySelector('.card.sel').getBoundingClientRect();
+  const s = document.querySelector('.rows').getBoundingClientRect();
+  const others = [...document.querySelectorAll('.row.cur .card:not(.sel)')].map((n) => n.getBoundingClientRect().width);
+  return { x: (c.left + c.right) / 2, dy: (c.top + c.bottom) / 2 - (s.top + s.bottom) / 2, w: c.width, others: Math.max(...others) };
+});
+const focusedTitle = (page) => page.evaluate(() => document.activeElement.querySelector('.tt')?.textContent.trim());
+
+test('homepage deck: opens on About in the centre; arrows and hjkl slide the next card into its place', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('');
-  const focused = () => page.evaluate(() => document.activeElement.querySelector('.tt')?.textContent.trim());
   const pos = page.locator('.keys .pos');
-  await expect(page.locator('.card.sel .tt')).toHaveText(/censface-cpp/);  // selected on load, not focused
+  await expect(page.locator('.rows')).toHaveClass(/\bdeck\b/);
+  await expect(page.locator('.card.sel .tt')).toHaveText('About');  // selected on load, not focused
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  await expect(pos).toHaveText('1 / 9');
+  await expect(pos).toHaveText('5 / 9');
+  const home = await deckBox(page);
+  expect(Math.abs(home.dy), 'About is centred vertically').toBeLessThan(2);
+  expect(home.w, 'the centred card is the large one').toBeGreaterThan(home.others * 1.5);
 
   await page.keyboard.press('ArrowRight');
-  expect(await focused()).toMatch(/^eos-oneplus-nord/);
-  await page.keyboard.press('ArrowDown');                     // row 2 starts at its first card
-  expect(await focused()).toBe('ChaCha20 GPU Encryption');
-  await expect(pos).toHaveText('2 / 9');
-  for (let i = 0; i < 5; i++) await page.keyboard.press('l');  // to the 6th card, off-screen at first
-  expect(await focused()).toBe('learning-opengl');
-  await page.keyboard.press('ArrowRight');                    // no wrap-around at the end of a row
-  expect(await focused()).toBe('learning-opengl');
-  await expect.poll(() => page.evaluate(() => {
-    const c = document.activeElement.getBoundingClientRect();
-    const s = document.activeElement.closest('.strip').getBoundingClientRect();
-    return c.left >= s.left - 1 && c.right <= s.right + 1;
-  }), { message: 'the strip scrolled the focused card into view' }).toBe(true);
-  await page.keyboard.press('k');                             // back up: row 1 kept its 2nd card
-  expect(await focused()).toMatch(/^eos-oneplus-nord/);
-  await page.keyboard.press('j');                             // and row 2 kept its 6th
-  expect(await focused()).toBe('learning-opengl');
+  expect(await focusedTitle(page)).toBe('GitHub');
+  await page.keyboard.press('ArrowUp');                     // rows start on their middle card
+  expect(await focusedTitle(page)).toBe('Slot Machine');
+  await expect(pos).toHaveText('4 / 9');
+  await page.keyboard.press('k');
+  await page.keyboard.press('k');
+  expect(await focusedTitle(page)).toBe('CPU Ray Tracer');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('l');
+  expect(await focusedTitle(page)).toBe('learning-opengl');
+  await page.keyboard.press('ArrowRight');                  // no wrap-around at the end of a row
+  expect(await focusedTitle(page)).toBe('learning-opengl');
+  const moved = await deckBox(page);
+  expect(Math.abs(moved.x - home.x), 'the centre stays put; the cards move').toBeLessThan(2);
+  expect(Math.abs(moved.dy)).toBeLessThan(2);
+  expect(moved.w).toBeGreaterThan(moved.others * 1.5);
+  await page.keyboard.press('k');                           // Systems starts on its middle card
+  expect(await focusedTitle(page)).toMatch(/^eos-oneplus-nord/);
+  await page.keyboard.press('j');                           // and Graphics kept its 6th
+  expect(await focusedTitle(page)).toBe('learning-opengl');
   await expect(page.locator('.row.cur h2')).toHaveText('02 / Graphics & GPU');
+  expect(await page.evaluate(() => scrollY), 'the window does not scroll; the deck does').toBe(0);
 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/projects\/graphics\/#learning-opengl$/);
 });
 
-test('homepage: Enter opens the card shown as selected, even before any other key', async ({ page }) => {
+test('homepage deck: a click on a side card centres it, a click on the centred card opens it', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('');
+  await page.locator('.rows .card', { hasText: 'role-specific' }).click();
+  await expect(page.locator('.card.sel .tt')).toHaveText('Resumes');
+  expect(new URL(page.url()).pathname).toBe('/');
+  await page.locator('.card.sel').click();
+  await expect(page).toHaveURL(/\/resumes\/$/);
+});
+
+test('homepage deck: Tab moves the deck too, without scrolling the window away from it', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('');
+  await page.locator('.card').first().focus();
+  const last = page.locator('.card').last();
+  for (let i = 0; i < 60 && !(await last.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(last).toBeFocused();                         // Tab passes every card and row label
+  await expect(page.locator('.card.sel')).toBeFocused();
+  expect(await focusedTitle(page)).toBe('Multi-UAV Monitoring');
+  await expect(page.locator('.keys .pos')).toHaveText('9 / 9');
+  await expect.poll(() => page.evaluate(() => {
+    const s = document.querySelector('.rows').getBoundingClientRect();
+    return s.top >= 0 && s.bottom <= innerHeight;
+  }), { message: 'the whole stage is in view' }).toBe(true);
+  expect(Math.abs((await deckBox(page)).dy)).toBeLessThan(2);
+});
+
+test('homepage deck: the centred card has room for all its text at 1024, 1366 and 1920 px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, height] of [[1024, 768], [1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('');
+    const clipped = await page.evaluate(() => {
+      const out = [];
+      for (const c of document.querySelectorAll('.rows .card')) {
+        c.focus({ preventScroll: true });
+        if ([c, ...c.children].some((e) => e.scrollHeight > e.clientHeight + 1)) out.push(c.querySelector('.tt').textContent.trim());
+      }
+      return out;
+    });
+    expect(clipped, `${width}x${height}`).toEqual([]);
+  }
+});
+
+// Narrower windows, and touch screens, keep the rows of sideways-scrolling strips.
+test('homepage strips: below 64rem the rows scroll sideways and each row remembers its card', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto('');
+  await expect(page.locator('.rows')).not.toHaveClass(/\bdeck\b/);
+  await expect(page.locator('.card.sel .tt')).toHaveText('About');
+  await expect(page.locator('.keys .pos')).toHaveText('5 / 9');
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(key);
+  expect(await focusedTitle(page)).toBe('ChaCha20 GPU Encryption');  // strips start at the first card
+  await expect(page.locator('.keys .pos')).toHaveText('2 / 9');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('l');        // to the 6th card, off-screen at first
+  expect(await focusedTitle(page)).toBe('learning-opengl');
+  await expect.poll(() => page.evaluate(() => {
+    const c = document.activeElement.getBoundingClientRect();
+    const s = document.activeElement.closest('.strip').getBoundingClientRect();
+    return c.left >= s.left - 1 && c.right <= s.right + 1;
+  }), { message: 'the strip scrolled the focused card into view' }).toBe(true);
+  await page.keyboard.press('k');
+  expect(await focusedTitle(page)).toMatch(/^censface-cpp/);
+  await page.keyboard.press('j');
+  expect(await focusedTitle(page)).toBe('learning-opengl');
+});
+
+test('homepage: Enter opens the card shown as selected (About) before any other key', async ({ page }) => {
   await page.goto('');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/projects\/censface-cpp\/$/);
+  await expect(page).toHaveURL(/\/about\/$/);
 });
 
 test('homepage: / searches the cards and Esc clears the search', async ({ page }) => {

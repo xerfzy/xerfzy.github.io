@@ -1,10 +1,17 @@
 // Keyboard movement and the key-hint bar, in the spirit of the niri window manager:
 // the homepage rows are workspaces stacked vertically, the cards in a row are columns
-// on a strip that scrolls sideways, and each row remembers which card was focused.
+// on a strip, and each row remembers which card was focused.
 //
 //   homepage     ↑↓ / k j : rows    ←→ / h l : cards    Enter : open    / : search
 //   card pages   ↑↓←→ / hjkl : move between boxes    Esc : up a level
 //   text pages   j k : scroll    g G : top / end    Esc : up a level
+//
+// On wide screens with a mouse and keyboard the homepage is a deck (the .deck class;
+// the layout is in site.css). The selected card sits large in the middle of the window,
+// every other row shows its remembered card in the same column, and moving slides the
+// rows so the next card passes through the centre. The deck opens on About, in the
+// middle of the middle row. A click on a card away from the centre brings it there; a
+// click on the centred card opens it. Elsewhere the strips scroll sideways instead.
 //
 // Every page works without this file: links, Tab order and native scrolling are
 // unchanged, and nothing is focused on load. The script never handles a key typed
@@ -79,9 +86,16 @@
   doc.body.appendChild(bar);
 
   var visible = function (el) { return !el.closest('[hidden]'); };
+  var deck = false; // homepage shown as a deck (set below)
   function reveal(el) {
     el.focus({ preventScroll: true });
-    el.scrollIntoView({ behavior: motion(), block: 'nearest', inline: 'nearest' });
+    if (deck) showStage();
+    else el.scrollIntoView({ behavior: motion(), block: 'nearest', inline: 'nearest' });
+  }
+  // the deck moves the cards itself; the window only needs to show the whole stage
+  function showStage() {
+    var r = rowsEl.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) rowsEl.scrollIntoView({ behavior: motion(), block: 'nearest' });
   }
   function typing(el) {
     return el && el.closest && el.closest('input, select, textarea, [contenteditable=""], [contenteditable="true"]');
@@ -89,14 +103,40 @@
 
   // ---- homepage: rows and remembered columns ---------------------------------
   var rows = [], memory = [], cur = { r: 0, c: 0 }, selected = null;
-  if (mode === 'home') {
-    rows = arr(rowsEl.querySelectorAll('.row'));
-    memory = rows.map(function () { return 0; });
-  }
+  var deckQuery = window.matchMedia('(min-width: 64rem) and (hover: hover) and (pointer: fine)');
   var cardsIn = function (r) { return arr(rows[r].querySelectorAll('.card')).filter(visible); };
   var shownRows = function () { return rows.filter(function (row) { return !row.hidden; }); };
+  if (mode === 'home') {
+    rows = arr(rowsEl.querySelectorAll('.row'));
+    // the deck starts each row on its middle card, so every row has cards on both sides
+    // of the centre column; the strips start at the first card
+    memory = rows.map(function (row, r) { return deckQuery.matches ? Math.floor((cardsIn(r).length - 1) / 2) : 0; });
+  }
 
-  function mark(r, c) {
+  // Height the centred card needs. Its text is already at its final width (site.css),
+  // so this holds while the box is still growing: from the top border to the end of
+  // the last line, plus the bottom padding and border.
+  function need(card) {
+    var last = card.lastElementChild;
+    return Math.ceil(last.offsetTop + last.offsetHeight + parseFloat(window.getComputedStyle(card).paddingBottom) + 2);
+  }
+
+  // Hand the deck its indices (see site.css). `instant` applies them without animation.
+  function layout(instant) {
+    if (instant) rowsEl.classList.add('still');
+    if (deck && selected) rowsEl.style.setProperty('--need', need(selected) + 'px');
+    rowsEl.style.setProperty('--i', Math.max(0, shownRows().indexOf(rows[cur.r])));
+    rows.forEach(function (row, r) {
+      var n = cardsIn(r).length;
+      row.querySelector('.strip').style.setProperty('--m', Math.max(0, Math.min(memory[r], n - 1)));
+    });
+    if (instant) {
+      void rowsEl.offsetWidth; // apply the new positions now, while transitions are off
+      rowsEl.classList.remove('still');
+    }
+  }
+
+  function mark(r, c, instant) {
     var list = cardsIn(r);
     if (!list.length) return null;
     c = Math.max(0, Math.min(c, list.length - 1));
@@ -108,7 +148,18 @@
     memory[r] = c;
     var shown = shownRows();
     pos.textContent = (shown.indexOf(rows[r]) + 1) + ' / ' + shown.length;
+    layout(instant);
     return selected;
+  }
+  var markCard = function (card, instant) {
+    var r = rows.indexOf(card.closest('.row'));
+    return mark(r, cardsIn(r).indexOf(card), instant);
+  };
+
+  function setDeck() {
+    deck = deckQuery.matches;
+    rowsEl.classList.toggle('deck', deck);
+    layout(true);
   }
 
   function moveHome(key) {
@@ -142,14 +193,14 @@
       row.hidden = !any;
     });
     findCount.textContent = text ? n + (n === 1 ? ' match' : ' matches') : '';
-    // keep the selection on a card that is still shown
+    // keep the selection on a card that is still shown; the deck jumps rather than
+    // sliding, since the cards around it have just appeared or gone
     if (!selected || !visible(selected)) {
       var first = shownRows()[0];
-      if (first) mark(rows.indexOf(first), 0);
-      else { if (selected) selected.classList.remove('sel'); selected = null; pos.textContent = '0 / 0'; }
+      if (first) mark(rows.indexOf(first), 0, true);
+      else { if (selected) selected.classList.remove('sel'); selected = null; pos.textContent = '0 / 0'; layout(true); }
     } else {
-      var r = rows.indexOf(selected.closest('.row'));
-      mark(r, cardsIn(r).indexOf(selected));
+      markCard(selected, true);
     }
   }
   function openSearch() {
@@ -165,13 +216,46 @@
   }
 
   if (mode === 'home') {
-    mark(0, 0);
+    deck = deckQuery.matches;
+    rowsEl.classList.toggle('deck', deck);
+    // start on About when the page has it, otherwise on the first row
+    var home = rowsEl.querySelector('.me > .card');
+    if (home) markCard(home, true); else mark(0, memory[0], true);
+    deckQuery.addEventListener('change', setDeck);
+    // the deck's sizes follow the window; follow it without animating, then measure the
+    // centred card again at its new width
+    var resizing = 0;
+    window.addEventListener('resize', function () {
+      rowsEl.classList.add('still');
+      window.clearTimeout(resizing);
+      resizing = window.setTimeout(function () { layout(true); }, 150);
+    });
+
     // Tab and clicks move the selection too
     rowsEl.addEventListener('focusin', function (e) {
       var card = e.target.closest('.card');
       if (!card) return;
-      var r = rows.indexOf(card.closest('.row'));
-      mark(r, cardsIn(r).indexOf(card));
+      markCard(card);
+      // Tab may have scrolled the window towards where the card was before the deck
+      // moved it; bring the stage back into view
+      if (deck) window.requestAnimationFrame(showStage);
+    });
+    // In the deck a plain click on a card away from the centre brings it to the centre
+    // instead of opening it. Whether it was centred is read on pointerdown, before the
+    // focus that comes with the press moves the selection. Clicks from the keyboard
+    // (detail 0) and clicks with a modifier or another button open as usual.
+    var pressedCentred = false;
+    rowsEl.addEventListener('pointerdown', function (e) {
+      var card = e.target.closest('.card');
+      pressedCentred = !!card && card === selected;
+    });
+    rowsEl.addEventListener('click', function (e) {
+      var card = e.target.closest('.card');
+      if (!deck || !card || e.detail === 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (pressedCentred && card === selected) return;
+      e.preventDefault();
+      markCard(card);
+      card.focus({ preventScroll: true });
     });
     findInput.addEventListener('input', function () { filter(findInput.value); });
     findInput.addEventListener('keydown', function (e) {

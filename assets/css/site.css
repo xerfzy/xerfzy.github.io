@@ -1,8 +1,10 @@
 /* xerf — single stylesheet. Monochrome terminal dashboard: near-black background,
    grey and white monospace text, hairline rules and boxed cards. Colours are in :root.
    The homepage is a set of rows (one per directory) whose cards scroll sideways, like
-   columns on a niri workspace; assets/js/keys.js adds the keyboard movement and the
-   key-hint bar. Every page works without the script. */
+   columns on a niri workspace. On wide screens with a mouse and keyboard,
+   assets/js/keys.js turns the rows into a deck: the selected card sits large in the
+   middle and the arrows slide the rows through it (see "homepage deck" below).
+   keys.js also adds the key-hint bar. Every page works without the script. */
 
 :root {
   --bg: #0d0d0d;
@@ -76,6 +78,10 @@ main > :not(.rows, .entries, .figs, .filter, .log) { max-width: var(--measure); 
 /* ---------- header ---------- */
 
 header {
+  /* above the homepage deck, whose rows slide up behind it (clipped by the stage, but
+     still there for hit-testing tools) */
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -181,6 +187,8 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .card .tt { color: var(--hi); font-weight: 600; }
 .card .tg { color: var(--muted); font-size: 0.9rem; }
 .card .new { margin-left: 0.6em; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); vertical-align: 0.1em; }
+/* the longer description is only shown by the deck, on the card in the centre */
+.card .ds { display: none; }
 .card:hover { background: none; color: var(--fg); border-color: #8f8f8f; }
 .card.sel, .card:focus-visible {
   border-color: var(--hi);
@@ -231,6 +239,135 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   .strip > li:first-child:nth-last-child(n+3) ~ li { flex-basis: calc((100% - (var(--per) - 1) * var(--gap)) / var(--per)); }
   .strip > li:first-child:nth-last-child(n+4),
   .strip > li:first-child:nth-last-child(n+4) ~ li { flex-basis: calc((100% - var(--per) * var(--gap)) / (var(--per) + 0.3)); }
+}
+
+/* ---------- homepage deck ----------
+   keys.js adds .deck to .rows on wide screens with a mouse and keyboard
+   ((min-width: 64rem) and (hover: hover) and (pointer: fine)); everywhere else the
+   rows above are used. The rows become a stage that fills the window. The selected
+   card is large in its middle, every other row keeps its remembered card in the same
+   column, and the arrows slide the rows so the next card moves through the centre.
+   Labels stay at the left edge and the cards pass under them.
+
+   Every position is a calc() of the sizes below and two indices that keys.js sets:
+   --i (the current row, counted among the rows shown) on .rows, and --m (the
+   remembered card, counted among the cards shown) on each strip. The cards before the
+   remembered one are always small, so its centre is m × (card + gap) + half its own
+   width. The rows above the current one are always short in the same way. Sizes,
+   positions and transforms share one duration and easing, so the selected card stays
+   centred while it grows. */
+.rows.deck {
+  --cw: clamp(13.5rem, 13vw, 17rem);           /* small card */
+  --ch: 6.5rem;
+  --bw: clamp(32rem, 34vw, 42rem);             /* the card in the centre */
+  /* its height: what its text needs (--need, measured by keys.js), at least 13rem,
+     and never more than the stage */
+  --bh: min(max(13rem, var(--need, 0px)), var(--sh) - 3rem);
+  --cg: clamp(1rem, 1.4vw, 1.75rem);           /* between cards in a row */
+  --rg: 1.25rem;                               /* between rows */
+  --sh: clamp(26rem, 100dvh - 9.5rem, 60rem);  /* stage height: the window below the header */
+  --move: 0.45s cubic-bezier(0.2, 0.75, 0.25, 1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rg);
+  height: var(--sh);
+  /* reach the window edges, so cards slide off the screen rather than being cut at
+     the side margins */
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+  overflow: clip;            /* not hidden: a scroll container would scroll on focus() */
+  border: 0;
+  -webkit-mask-image: linear-gradient(transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+  mask-image: linear-gradient(transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+}
+.rows.deck .row {
+  flex: none;
+  display: block;
+  height: var(--ch);
+  padding: 0;
+  border: 0;
+  transform: translateY(calc(var(--sh) / 2 - var(--i, 0) * (var(--ch) + var(--rg)) - var(--bh) / 2));
+  transition: transform var(--move), height var(--move);
+}
+.rows.deck .row.cur { height: var(--bh); }
+.rows.deck .row::before { z-index: 2; top: calc(50% - 1.2rem); height: 2.4rem; }
+.rows.deck .lab {
+  position: absolute;
+  z-index: 1;
+  /* from the window edge to the end of the label column, then a fade, so cards slide
+     under it */
+  inset: 0 auto 0 calc(-1 * var(--gutter));
+  align-self: stretch;       /* abspos boxes take align-self; the wide-screen rule says start */
+  width: calc(var(--gutter) + var(--label) + 3rem);
+  align-items: center;
+  padding: 0 4.25rem 0 calc(var(--gutter) + 1.4rem);
+  background: linear-gradient(to right, var(--bg) calc(100% - 3rem), transparent);
+}
+.rows.deck .strip {
+  --wm: var(--cw);           /* width of this row's remembered card */
+  height: 100%;
+  align-items: center;
+  gap: var(--cg);
+  padding: 0;
+  overflow: visible;
+  scroll-snap-type: none;
+  /* the centre is that of the space right of the labels */
+  transform: translateX(calc(50% + var(--label) / 2 - var(--m, 0) * (var(--cw) + var(--cg)) - var(--wm) / 2));
+  transition: transform var(--move);
+}
+.rows.deck .row.cur .strip { --wm: var(--bw); }
+/* specific enough to beat the cards-in-view rules above */
+.rows.deck .row .strip > li {
+  flex: 0 0 var(--cw);
+  height: var(--ch);
+  scroll-snap-align: none;
+  transition: flex-basis var(--move), height var(--move);
+}
+.rows.deck .row .strip > li:has(> .sel) { flex-basis: var(--bw); height: var(--bh); }
+
+.rows.deck .card {
+  min-height: 0;
+  gap: 0.25rem;
+  padding: 0.7rem 1.1rem;
+  overflow: hidden;
+  transition: border-color 0.12s, background-color var(--move);
+}
+.rows.deck .row:not(.cur) .card:not(:hover) { border-color: #3d3d3d; }
+/* nothing in a card shrinks to fit: a card too small for its text shows it clipped,
+   which the browser tests catch */
+.rows.deck .card > * { flex-shrink: 0; }
+.rows.deck .card .tt,
+.rows.deck .card .tg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.35; }
+.rows.deck .card:not(.sel)::after { content: none; }
+.rows.deck .card .ds { display: block; max-height: 0; overflow: hidden; opacity: 0; color: var(--fg); font-size: 0.92rem; line-height: 1.5; }
+.rows.deck .card.sel { justify-content: flex-start; gap: 0.35rem; padding: 1.35rem 2.8rem 1.35rem 1.6rem; background: var(--panel); }
+/* the centred card's text is laid out at its final width at once, so keys.js can
+   measure its height while the box is still growing; the box reveals it as it grows */
+.rows.deck .card.sel > * { width: calc(var(--bw) - 4.4rem - 2px); }
+.rows.deck .card.sel .tt { font-size: 1.3rem; -webkit-line-clamp: 3; }
+.rows.deck .card.sel .tg { -webkit-line-clamp: 3; }
+.rows.deck .card.sel .ds {
+  max-height: none;
+  overflow: visible;
+  margin-top: 0.55rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--rule);
+  opacity: 1;
+  transition: opacity 0.25s 0.15s;
+}
+.rows.deck .card.sel::after { top: 1.35rem; right: 1.2rem; }
+/* About, the card the deck opens on */
+.me .ds > span { display: block; }
+.me .ds > span + span { margin-top: 0.3rem; }
+.me .ds .who { color: var(--hi); font-weight: 600; }
+.me .ds .q { margin-top: 0.8rem; color: var(--muted); font-style: italic; }
+
+/* no animation on load, after a search, while the window is resized, or when reduced
+   motion is asked for */
+.rows.still, .rows.still * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .rows.deck, .rows.deck * { transition: none !important; }
 }
 
 /* ---------- lists elsewhere: the same boxes, in a wrapping grid ---------- */
