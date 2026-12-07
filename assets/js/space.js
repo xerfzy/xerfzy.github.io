@@ -13,10 +13,9 @@
      over them the black hole, a canvas only as large as itself, clear where it is dark
      so the stars show up to its edge.
    - Glyphs come from atlases drawn once per size. Each frame draws only the cells that
-     changed. The stars move at up to 20 frames a second, and the black hole's disk,
-     which turns slowly, at half that; fewer (or none) if frames are slow on this
-     device. The picture follows the clock, so it is the same on every page and does
-     not jump when another opens.
+     changed. The stars move at 20 frames a second, and the black hole's disk, which
+     turns slowly, at half that, for as long as the page is shown. The picture follows
+     the clock, so it is the same on every page and does not jump when another opens.
    (An earlier version drew the starfield on the page's own thread and lagged; one that
    drew the stars as text was dearer still, as browsers lay out and restyle text on the
    page's thread.)
@@ -317,33 +316,30 @@
   }
 
   // The animation: each frame is drawn in an animation frame but woken by a timer, so
-  // nothing is woken at every refresh in between. Every 20 frames, if they took more
-  // than 4ms on average, fewer; below 6 a second it stops and stays still. (Averaged
-  // over many frames, as some browsers round their clocks to as much as 16ms, against
-  // fingerprinting.)
+  // nothing is woken at every refresh in between. It runs at FPS for as long as the page
+  // is shown, on a fixed beat: when a frame is late, the next comes sooner, and when
+  // frames fall a whole frame behind (a busy device, a sleeping laptop), the beat
+  // restarts from now. It never slows itself down or stops. (An earlier version timed its frames, drew
+  // fewer when they took more than 4ms and stopped below 6 a second; browsers that round
+  // their clocks against fingerprinting, such as LibreWolf, made frames look slow, so
+  // the stars stopped there within seconds.)
   function animation(draw, raf, caf) {
-    var running = false, timer = 0, id = 0, step = 1000 / FPS, spent = 0, frames = 0, n = 0;
+    var running = false, timer = 0, id = 0, step = 1000 / FPS, n = 0, beat = 0;
     function tick() {
       id = 0;
       if (!running) return;
-      var t0 = performance.now();
       draw(clock(), n++ % 2 === 0);
-      var took = performance.now() - t0;
-      spent += took;
-      if (++frames === 20) {
-        if (spent / frames > 4) {
-          step *= 1.5;
-          if (step > 1000 / 6) { running = false; return; }
-        }
-        spent = frames = 0;
-      }
-      timer = setTimeout(queue, Math.max(0, step - took));
+      var now = Date.now();
+      beat += step;
+      if (beat < now) beat = now + step;
+      timer = setTimeout(queue, Math.max(0, beat - now));
     }
     function queue() { timer = 0; id = raf(tick); }
     return {
       start: function () {
-        if (running || step > 1000 / 6) return;
+        if (running) return;
         running = true;
+        beat = Date.now();
         queue();
       },
       stop: function () {

@@ -27,7 +27,7 @@ scripts/check.mjs               static checks
 scripts/check-external-links.mjs
 scripts/build-resumes.sh        builds and checks the five resume PDFs
 tests/site.spec.mjs             Playwright browser tests
-docs/                           project audit, decisions, keyword matrix, performance report
+docs/                           technical overview (ARCHITECTURE.md), project audit, decisions, keyword matrix, performance report
 ```
 
 Every page repeats the same header (`xerf — KISP` title and nav) and footer, and loads `assets/js/keys.js`. If you change one of those, change it on every page, for example with a search-and-replace across `*.html`. Links are relative: a page one folder deep links home with `../`, two folders deep with `../../`.
