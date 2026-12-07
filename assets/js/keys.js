@@ -221,7 +221,12 @@
   // ('inline-speculation-rules'). The rule for a link the pointer rests on is added
   // here, after the same 200ms the browser's own hover rule waits, because that rule
   // only sees links with an href (see above). Other browsers fetch the page into the
-  // HTTP cache on hover, touch or keyboard selection instead. PDFs are left alone.
+  // HTTP cache on hover, touch or keyboard selection instead, and with it this page's
+  // stylesheet and scripts, which every page shares: GitHub Pages lets browsers keep
+  // them for 10 minutes, after which the next page waits for a check on the stylesheet
+  // before it can show anything; fetched ahead, that check is already done (when the
+  // copy is still fresh, the fetch costs nothing). Fetches are redone after 5 minutes.
+  // PDFs are left alone.
   var speculation = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules'));
   function rules(json) {
     var s = doc.createElement('script');
@@ -235,12 +240,18 @@
     return !!u && u.origin === location.origin && u.pathname !== location.pathname && !/\.pdf$/i.test(u.pathname);
   }
   var warmed = {};
+  function fetchAhead(url) {
+    var now = Date.now();
+    if (now - (warmed[url] || -Infinity) < 3e5) return;
+    warmed[url] = now;
+    window.fetch(url, { credentials: 'same-origin', priority: 'low' }).catch(function () {});
+  }
   function prefetch(a) {
     if (!sitePage(a)) return;
-    var url = address(a).href;
-    if (warmed[url]) return;
-    warmed[url] = true;
-    window.fetch(url, { credentials: 'same-origin', priority: 'low' }).catch(function () {});
+    fetchAhead(address(a).href);
+    arr(doc.querySelectorAll('link[rel="stylesheet"], script[src]')).forEach(function (el) {
+      fetchAhead(el.href || el.src);
+    });
   }
   var keyRule = null, keyTimer = 0;
   // the link the keyboard rests on, after a short pause so holding an arrow key down

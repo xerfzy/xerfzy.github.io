@@ -1,9 +1,9 @@
-/* xerf — single stylesheet. Terminal dashboard in ascii.rest's palette over an ASCII
-   space background (December 2026): its light set, always, whatever the system's
-   setting: ink monospace text and soft panels on paper; the selected card and the
-   focused box invert to paper on ink. Colours are in :root, and the inverted surfaces swap them (see
-   "inverted" below). The space is drawn by assets/js/space.js on a canvas behind the
-   page (see "space" below).
+/* xerf — single stylesheet. Black and white terminal dashboard over a dim ASCII space
+   background (December 2026): white monospace text and white-edged black cards on
+   black; the selected card and the focused box invert to black on white. Colours are
+   in :root, and the inverted surfaces swap them (see "black and white" below). The
+   stars and the black hole are drawn by assets/js/space.js on a canvas behind the page
+   (see "space" below).
    The homepage is a set of rows (one per directory) whose cards scroll sideways, like
    columns on a niri workspace. On wide screens with a mouse and keyboard,
    assets/js/keys.js turns the rows into a deck: the selected card sits large in the
@@ -11,29 +11,20 @@
    keys.js also adds the key-hint bar. Every page works without the script. */
 
 :root {
-  /* ascii.rest's light palette (paper, ink, text, soft, well and its #666 grey),
-     copied at the owner's request; the page is light whatever the system's setting
-     (the owner tried the dark set and preferred this). The two hairline tones are
-     between paper and soft. Contrast ratios are on paper, then on well (the card fill). */
-  --paper: #f5f6f7;
-  --ink: #1e2125;
-  --text: #3b4149;
-  --soft: #5f6873;
-  --well: #eceef0;
-  --bg: var(--paper);
-  --fg: var(--text);   /* body text (9.5:1, 8.7:1) */
-  --hi: var(--ink);    /* titles, links, focus, hover fill (15:1) */
-  --muted: var(--soft);/* secondary text: tags, meta, navigation (5.2:1, 4.7:1) */
-  --dim: #666;         /* counts, dates, section numbers (5.3:1, 4.9:1) */
-  --line: var(--ink);  /* a hovered card, form fields */
-  --line-dim: #d3d7dc; /* resting cards, the key bar */
-  --rule: #e2e5e8;     /* separators between rows and sections */
-  --glass: rgb(236 238 240 / 0.7); /* card fill: the well, with the space showing through */
-  --art: #6b737d;      /* the space's darkest glyphs (4.4:1), dark enough to see; fainter
-                          ones are between this and paper */
-  /* inside inverted boxes (paper on ink) */
-  --inv-soft: #8c95a1; /* (5.4:1 on ink) */
-  --inv-rule: #3b4149;
+  /* Black and white; the in-between tones are greys, so nothing else appears.
+     Contrast ratios are on --bg. */
+  --white: #fff;
+  --black: #000;
+  --bg: var(--black);
+  --fg: var(--white);  /* body text (21:1) */
+  --hi: var(--white);  /* titles, links, focus, hover fill */
+  --muted: #b3b3b3;    /* secondary text: tags, meta, navigation (10:1) */
+  --dim: #949494;      /* counts, dates, section numbers (6.9:1) */
+  --line: var(--white);/* card borders */
+  --line-dim: #555;    /* cards in rows away from the deck's centre, code blocks, key bar */
+  --rule: #333;        /* separators between rows and sections */
+  --glass: rgb(0 0 0 / 0.6); /* card fill: the space shows through, dimmed well below the text */
+  --art: #6c6c6c;      /* the space's brightest glyphs (space.js); white text on it is 5:1 */
   --mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono",
           Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --gutter: clamp(1rem, 0.4rem + 2.4vw, 2.25rem);  /* side padding */
@@ -51,7 +42,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   background: var(--bg);
-  color-scheme: light;
+  color-scheme: dark;
   /* 16px on phones and tablets, growing to 17px on desktops (at the default browser size).
      Never below 16px: iOS Safari zooms the page when a smaller input gets focus. */
   font-size: clamp(1rem, 0.9rem + 0.25vw, 1.0625rem);
@@ -67,7 +58,7 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  /* no background of its own: the page's colour is the root's, under the space canvas */
+  /* no background of its own: the page's black is the root's, under the space canvas */
   color: var(--fg);
   font: 1rem/1.55 var(--mono);
   font-variant-ligatures: none;
@@ -84,26 +75,27 @@ a:hover { background: var(--hi); color: var(--bg); text-decoration: none; }
 a[data-href] { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 
-/* ---------- inverted ----------
-   The selected card and the focused box: the same names, paper on ink, so everything
-   inside them follows (text, borders, badges, focus rings). Ink is the dark colour,
-   so these boxes are dark. */
+/* ---------- black and white ----------
+   Inverted surfaces: the same names, black on white, so everything inside them follows
+   (text, borders, badges, focus rings). Ratios are on white. */
 .card.sel, .card:focus-visible, .entries > li:focus-within {
-  --bg: var(--ink);
-  --fg: var(--paper);  /* (15:1) */
-  --hi: var(--paper);
-  --muted: var(--inv-soft);
-  --dim: var(--inv-soft);
-  --line: var(--paper);
-  --line-dim: var(--inv-rule);
-  --rule: var(--inv-rule);
+  --bg: var(--white);
+  --fg: var(--black);  /* (21:1) */
+  --hi: var(--black);
+  --muted: #4d4d4d;    /* (8.5:1) */
+  --dim: #5e5e5e;      /* (6.5:1) */
+  --line: var(--black);
+  --line-dim: #b3b3b3;
+  --rule: #ccc;
+  color-scheme: light;
 }
 
 /* ---------- space ----------
-   The canvases space.js draws, fixed behind everything: the stars, as large as the
-   largest the window gets (a phone's address bar coming and going does not resize it),
-   and the black hole over them, whose place and size space.js sets. Glyphs are
-   between --bg and --art, quiet tones, and cards dim them further (--glass). */
+   The canvases space.js draws, fixed behind everything: the starfield, as large as
+   the largest the window gets (a phone's address bar coming and going does not
+   resize it), and over it the black hole, whose place and size space.js sets. Glyphs
+   are dim greys up to --art (#6c6c6c), so text over them stays readable, and cards
+   dim them further (--glass). */
 .space {
   position: fixed;
   top: 0;
@@ -117,12 +109,11 @@ a[data-href] { cursor: pointer; }
 @media print, (forced-colors: active) {
   .space { display: none; }
 }
-/* browsers skip backgrounds when printing: print black on white */
+/* paper is white and browsers skip backgrounds when printing: print black on white */
 @media print {
   :root {
-    --paper: #fff; --ink: #000; --text: #000; --soft: #4d4d4d; --well: #fff;
-    --dim: #5e5e5e; --line-dim: #b3b3b3; --rule: #ccc; --glass: transparent;
-    --inv-soft: #b3b3b3; --inv-rule: #4d4d4d;
+    --bg: var(--white); --fg: var(--black); --hi: var(--black); --muted: #4d4d4d; --dim: #5e5e5e;
+    --line: var(--black); --line-dim: #b3b3b3; --rule: #ccc; --glass: transparent;
   }
   html { color-scheme: light; }
   .keys { display: none; }
@@ -243,7 +234,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   height: 100%;
   min-height: 4.75rem;
   padding: 0.85rem 2.4rem 0.85rem 1.1rem;
-  border: 1px solid var(--line-dim);
+  border: 1px solid var(--line);
   background: var(--glass);
   color: var(--fg);
   text-decoration: none;
@@ -255,8 +246,8 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .card .new { margin-left: 0.6em; vertical-align: 0.1em; }
 /* the longer description is only shown by the deck, on the card in the centre */
 .card .ds { display: none; }
-.card:hover { background: var(--glass); color: var(--fg); border-color: var(--line); }
-/* the selected card is the one ink box (its colours are swapped above) */
+.card:hover { background: var(--glass); color: var(--fg); box-shadow: 0 0 0 1px var(--line); }
+/* the selected card is the one white box (its colours are swapped above) */
 .card.sel, .card:focus-visible {
   background: var(--bg);
   border-color: var(--bg);
@@ -339,7 +330,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   --label: clamp(11.5rem, 13vw, 15rem);        /* narrow labels, so cards left of the centre show */
   --sh: clamp(26rem, 100dvh - 9.5rem, 60rem);  /* stage height: the window below the header */
   /* short, and fast at the start, so a move answers the key at once */
-  --move: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --move: 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -411,8 +402,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   overflow: hidden;
   transition: border-color 0.12s, background-color var(--move);
 }
-/* rows away from the centre: plain panels, without an edge */
-.rows.deck .row:not(.cur) .card:not(:hover) { border-color: transparent; }
+.rows.deck .row:not(.cur) .card:not(:hover) { border-color: var(--line-dim); }
 /* nothing in a card shrinks to fit: a card too small for its text shows it clipped,
    which the browser tests catch */
 .rows.deck .card > * { flex-shrink: 0; }
@@ -433,7 +423,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   padding-top: 0.85rem;
   border-top: 1px solid var(--rule);
   opacity: 1;
-  transition: opacity 0.25s 0.15s;
+  transition: opacity 0.15s 0.05s;
 }
 .rows.deck .card.sel::after { top: 1.35rem; right: 1.2rem; }
 /* About, the card the deck opens on */
@@ -470,13 +460,13 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .entries > li {
   position: relative;
   padding: 1rem 1.1rem 1.05rem;
-  border: 1px solid var(--line-dim);
+  border: 1px solid var(--line);
   background: var(--glass);
   color: var(--muted);
   font-size: 0.95rem;
   transition: border-color 0.12s;
 }
-.entries > li:hover { border-color: var(--line); }
+.entries > li:hover { box-shadow: 0 0 0 1px var(--line); }
 .entries > li:focus-within { background: var(--bg); color: var(--muted); border-color: var(--bg); box-shadow: none; }
 .entries > li > a.t:focus-visible { outline: none; }
 .entries .t { display: block; margin-bottom: 0.35rem; color: var(--hi); font-weight: 600; font-size: 1rem; text-decoration: none; }
@@ -486,7 +476,7 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 .entries > li a:not(.t) { position: relative; z-index: 1; }
 /* tier labels and "new" badges: small outlined tags. Outlined, not filled: a filled
    tag on a card the deck has slid under the header reads to axe (which takes only
-   overflow: hidden as clipping) as a filled patch behind the menu. */
+   overflow: hidden as clipping) as a white patch behind the menu. */
 .tier, .new { padding: 0 0.4em; border: 1px solid currentColor; color: var(--hi); font-style: normal; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .meta, .tags { display: block; margin-top: 0.45rem; font-size: 0.85rem; color: var(--dim); }
 .meta a { color: var(--muted); }
@@ -524,15 +514,16 @@ main > h2::before {
 }
 
 img { max-width: 100%; height: auto; }
-figure img { display: block; border: 1px solid var(--line-dim); }
+figure img { display: block; border: 1px solid var(--line); }
 figcaption { font-size: 0.85rem; margin-top: 0.4em; color: var(--dim); }
 .figs { display: flex; flex-wrap: wrap; gap: 0 var(--gap); }
 
 code, pre { font-family: var(--mono); font-size: 0.92em; }
 code { overflow-wrap: anywhere; color: var(--hi); font-weight: 600; }
 pre {
-  background: var(--well);
-  color: var(--hi);
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line-dim);
   padding: 0.7em 0.85em;
   overflow-x: auto;
   line-height: 1.45;

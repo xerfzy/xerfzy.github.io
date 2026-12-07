@@ -51,7 +51,7 @@ for (const [name, path] of Object.entries(PAGES)) {
   });
 }
 
-test('light whatever the system setting; space background behind every page, in the page colours, only the black hole moving, still with reduced motion, not printed', async ({ browser }) => {
+test('black and white whatever the system setting; space background behind every page, drawn in a worker, in the page colours, moving, still with reduced motion, not printed', async ({ browser }) => {
   for (const [reducedMotion, colorScheme] of [['no-preference', 'light'], ['reduce', 'dark']]) {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion, colorScheme });
     const page = await ctx.newPage();
@@ -59,50 +59,65 @@ test('light whatever the system setting; space background behind every page, in 
       await page.goto(path);
       const c = await page.evaluate(() => [...document.querySelectorAll('canvas.space')].map((el) => {
         const s = getComputedStyle(el), r = el.getBoundingClientRect();
-        return { hidden: el.getAttribute('aria-hidden'), position: s.position, z: s.zIndex, w: el.width, h: el.height, cssW: Math.round(r.width) };
+        // a canvas handed to a worker can no longer be drawn on here
+        let worker = false;
+        try { el.getContext('2d'); } catch { worker = true; }
+        return { hidden: el.getAttribute('aria-hidden'), position: s.position, z: s.zIndex, cssW: Math.round(r.width), cssH: Math.round(r.height), worker };
       }));
       expect(c.length, path).toBe(2);
-      expect(c[0], `${path}: the stars fill the window`).toEqual({ hidden: 'true', position: 'fixed', z: '-1', w: 1366, h: 768, cssW: 1366 });
+      expect(c[0], `${path}: the stars fill the window`).toEqual({ hidden: 'true', position: 'fixed', z: '-1', cssW: 1366, cssH: 768, worker: true });
       // the black hole's canvas covers only the black hole: under a third of the window
-      expect(c[1], path).toMatchObject({ hidden: 'true', position: 'fixed', z: '-1' });
-      expect(c[1].w * c[1].h, `${path}: the black hole's canvas is small`).toBeLessThan((1366 * 768) / 3);
+      expect(c[1], path).toMatchObject({ hidden: 'true', position: 'fixed', z: '-1', worker: true });
+      expect(c[1].cssW * c[1].cssH, `${path}: the black hole's canvas is small`).toBeLessThan((1366 * 768) / 3);
     }
     await page.goto('about/');
-    // ascii.rest's light set, with the system set to dark too
+    // black and white, with the system set to light too
     expect(await page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).color]), colorScheme)
-      .toEqual(['rgb(245, 246, 247)', 'rgb(59, 65, 73)']);
-    const look = () => page.evaluate(() => {
-      const [sky, hole] = document.querySelectorAll('canvas.space');
-      const s = getComputedStyle(document.documentElement);
-      const red = (v) => parseInt(v.trim().slice(1, 3), 16); // of a #rrggbb colour
-      const bg = red(s.getPropertyValue('--paper')), art = red(s.getPropertyValue('--art'));
-      const lo = Math.min(bg, art) - 2, hi = Math.max(bg, art) + 2;
-      const count = (el) => {
-        const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
-        let stray = 0, lit = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i] < lo || d[i] > hi) stray++;
-          if (Math.abs(d[i] - bg) > 2) lit++;
-        }
-        return { stray, lit };
-      };
-      const r = hole.getBoundingClientRect();
-      return { sky: count(sky), hole: count(hole), right: r.left > innerWidth / 2, skyUrl: sky.toDataURL(), holeUrl: hole.toDataURL() };
-    });
+      .toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
+    // The canvases belong to the worker, so they are read from screenshots, with the
+    // page's own content hidden: the window (stars and black hole), and the left half
+    // of it, where there are only stars.
+    await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
+    await page.waitForTimeout(300);
+    const hole = page.locator('canvas.space.hole');
+    const look = async () => ({ all: await page.screenshot(), stars: await page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } }), hole: await hole.screenshot() });
+    const count = (png) => page.evaluate(async (src) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + src;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      const art = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--art').trim().slice(1, 3), 16);
+      let stray = 0, lit = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] !== d[i + 1] || d[i] !== d[i + 2] || d[i] > art + 2) stray++;
+        if (d[i] > 2) lit++;
+      }
+      return { stray, lit };
+    }, png.toString('base64'));
     const a = await look();
     await page.waitForTimeout(600);
     const b = await look();
-    // nothing but the page colour, the art colour and the blends between them
-    expect(a.sky.stray + a.hole.stray, `${colorScheme}: only the page and art colours`).toBe(0);
-    expect(a.sky.lit, `${colorScheme}: stars are drawn`).toBeGreaterThan(200);
-    expect(a.hole.lit, `${colorScheme}: the black hole is drawn`).toBeGreaterThan(5000);
-    expect(a.right, 'the black hole is right of the text column').toBe(true);
-    expect(b.skyUrl, 'the stars never change').toBe(a.skyUrl);
-    if (reducedMotion === 'reduce') expect(b.holeUrl, 'still').toBe(a.holeUrl);
-    else expect(b.holeUrl, 'the disk turns').not.toBe(a.holeUrl);
+    const all = await count(a.all), stars = await count(a.stars), disk = await count(a.hole);
+    // nothing but greys from the page's black up to the art colour
+    expect(all.stray, `${colorScheme}: only greys up to --art`).toBe(0);
+    expect(stars.lit, `${colorScheme}: stars are drawn`).toBeGreaterThan(150);
+    expect(disk.lit, `${colorScheme}: the black hole is drawn`).toBeGreaterThan(5000);
+    expect(await hole.evaluate((el) => el.getBoundingClientRect().left > innerWidth / 2), 'the black hole is right of the text column').toBe(true);
+    if (reducedMotion === 'reduce') {
+      expect(b.stars.equals(a.stars), 'the stars are still').toBe(true);
+      expect(b.hole.equals(a.hole), 'the disk is still').toBe(true);
+    } else {
+      expect(b.stars.equals(a.stars), 'the stars fly').toBe(false);
+      expect(b.hole.equals(a.hole), 'the disk turns').toBe(false);
+    }
     await page.emulateMedia({ media: 'print' });
     expect(await page.locator('canvas.space').evaluateAll((els) => els.map((el) => getComputedStyle(el).display))).toEqual(['none', 'none']);
-    // paper is white: the page prints black text
+    // browsers skip backgrounds when printing: the page prints black on white
     expect(await page.evaluate(() => [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('.facts dt')).color]))
       .toEqual(['rgb(0, 0, 0)', 'rgb(94, 94, 94)']);
     await ctx.close();
