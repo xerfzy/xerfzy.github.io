@@ -128,6 +128,38 @@ test('black and white whatever the system setting; space background behind every
   }
 });
 
+// While the page itself moves (a scroll, a slide of the deck) the background draws no
+// frames, so the browser's time goes to the page; it moves again a moment after.
+test('space background: held while the page scrolls, moving again once it is still', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  // the messages the page sends its worker
+  await page.addInitScript(() => {
+    window.sent = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, t) { window.sent.push(Object.keys(m).join()); return post.call(this, m, t); };
+  });
+  await page.goto('projects/xrivenixai/');
+  // a real scroll asks the worker to hold its frames
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => window.sent.includes('hold')), { message: 'a scroll holds the frames' }).toBe(true);
+  await page.evaluate(() => scrollTo(0, 0));
+  // and held frames are not drawn: scroll events without the page moving (screenshots
+  // taken while it moves catch the fixed canvas a scroll step off)
+  await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
+  await page.waitForTimeout(500);
+  const stars = () => page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } });
+  await page.evaluate(() => { window.scroller = setInterval(() => document.dispatchEvent(new Event('scroll')), 40); });
+  await page.waitForTimeout(400);
+  const a = await stars();
+  await page.waitForTimeout(600);
+  const b = await stars();
+  await page.evaluate(() => clearInterval(window.scroller));
+  await page.waitForTimeout(800);
+  const c = await stars();
+  expect(b.equals(a), 'still while the page scrolls').toBe(true);
+  expect(c.equals(b), 'moving again once the page is still').toBe(false);
+});
+
 // LibreWolf, and Firefox with privacy.resistFingerprinting, round clocks to 16.7 ms and
 // cap pages at 60 frames a second. An earlier version timed its own frames, read them as
 // slow there and stopped the stars within seconds; the background must keep moving.

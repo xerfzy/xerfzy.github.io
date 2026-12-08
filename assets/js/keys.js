@@ -481,6 +481,7 @@
     // the scales first: the browser brings the page's style up to date to start an
     // animation, which costs little while the deck is unchanged
     if (deck && size && !instant && !still() && last !== list[c]) {
+      doc.dispatchEvent(new Event('deckmove')); // space.js holds its frames for the slide
       var small = { w: size.cw, h: size.ch };
       if (last) flip(last, { w: size.bw, h: tall(last) }, small);
       flip(list[c], small, { w: size.bw, h: tall(list[c]) });

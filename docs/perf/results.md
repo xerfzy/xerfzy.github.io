@@ -143,3 +143,39 @@ Steps 4 and 5 are next.
 **Visual cost:**
 - Stars are slightly softer on screens sharper than 1×. On a 1× screen nothing changed.
 - On phones the 9 px star glyphs are visibly softer.
+
+## Step 4: no star frames while the page moves
+
+What changed:
+- space.js holds its frames while the page scrolls (scroll events from the window or any scroller, caught on the document) and during a slide of the deck: keys.js sends a `deckmove` event.
+- A hold lasts 300 ms from its message, and messages go at most every 100 ms. Drawing resumes 200–300 ms after the page is still, at the positions the clock gives, so nothing jumps. A hold lapses by itself, so a lost message cannot leave the stars stopped.
+- A new browser test checks two things: a real scroll sends the hold, and held frames are not drawn but are drawn again afterwards.
+
+2560×1440@1.5, two runs each:
+
+| | Step 3 | Step 4 |
+|---|---|---|
+| **All cores** | | |
+| Deck, Chromium 1×: CPU | 43.9–45.6% | 37.7–40.9% |
+| Deck, Chromium 4×: frames over 20 ms | 0 | 0 |
+| Deck, Firefox 4×: frames over 20 ms | 10–14 | 8–12 |
+| Scroll, Chromium 1×: CPU | 45.9–48.9% | 28.5–30.5% |
+| Scroll, Chromium 4×: frames over 20 ms | 0 | 0 |
+| Scroll, Firefox 4×: frames over 20 ms | 2–3 | 0 |
+| Scroll, Firefox 4×: CPU | 68.7–70.2% | 58.1–59.3% |
+| **E-cores** | | |
+| Deck, Chromium 1× / 4×: frames over 20 ms | 0 / 0 | 0 / 0 |
+| Deck, Firefox 4×: frames over 20 ms | 17–20 | 15–17 |
+| Scroll, Chromium 1×: CPU | 58.5–61.4% | 37.3–37.8% |
+| Scroll, Firefox 4×: frames over 20 ms | 15–18 | 2 |
+
+**Kept.**
+- Scrolling no longer drops frames in Firefox at 4× with all cores, and drops 2 on the efficiency cores, down from 15–18.
+- Scrolling costs about a third less CPU in Chromium.
+
+**What is left: the Firefox deck at 4×.**
+- It dropped 4–7 frames even with the background blocked (step 2).
+- A move costs Firefox's main thread about 3.5 ms at full speed (the key handler, then style and layout).
+- The slowed content process gets 2.5 ms in each 10 ms, so a move's frame spans two slices.
+
+**Visual cost:** the stars stand still while a page scrolls and during a deck slide, and carry on 0.2–0.3 s after.

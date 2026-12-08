@@ -16,6 +16,9 @@
      changed. The stars move at 20 frames a second, and the black hole's disk, which
      turns slowly, at half that, for as long as the page is shown. The picture follows
      the clock, so it is the same on every page and does not jump when another opens.
+   - While the page itself moves (a scroll, a slide of the homepage deck), no frames
+     are drawn, so the browser's time goes to the page; drawing carries on a moment
+     after it is still, where the clock says.
    (An earlier version drew the starfield on the page's own thread and lagged; one that
    drew the stars as text was dearer still, as browsers lay out and restyle text on the
    page's thread.)
@@ -332,7 +335,7 @@
   // their clocks against fingerprinting, such as LibreWolf, made frames look slow, so
   // the stars stopped there within seconds.)
   function animation(draw, raf, caf) {
-    var running = false, timer = 0, id = 0, step = 1000 / FPS, n = 0, beat = 0;
+    var running = false, timer = 0, id = 0, step = 1000 / FPS, n = 0, beat = 0, until = 0;
     function tick() {
       id = 0;
       if (!running) return;
@@ -342,7 +345,12 @@
       if (beat < now) beat = now + step;
       timer = setTimeout(queue, Math.max(0, beat - now));
     }
-    function queue() { timer = 0; id = raf(tick); }
+    function queue() {
+      timer = 0;
+      var wait = until - Date.now();
+      if (wait > 0) { timer = setTimeout(queue, wait); return; } // held (below)
+      id = raf(tick);
+    }
     return {
       start: function () {
         if (running) return;
@@ -356,6 +364,9 @@
         if (id) caf(id);
         timer = id = 0;
       },
+      // no frames until ms from now; a hold lapses by itself, so the stars can never
+      // be left stopped, and the next frame is drawn where the clock says
+      hold: function (ms) { until = Math.max(until, Date.now() + ms); },
     };
   }
 
@@ -376,6 +387,7 @@
       }
       if (m.run === true) run.start();
       if (m.run === false) run.stop();
+      if (m.hold) run.hold(m.hold);
     };
     return;
   }
@@ -464,6 +476,21 @@
   }
   reduce.addEventListener('change', run);
   doc.addEventListener('visibilitychange', run);
+  // Hold the frames while the page moves: a scroll of the window or of anything in it
+  // (scroll events reach the document's capture listeners from any scroller), and the
+  // homepage deck's slides (keys.js sends deckmove). Each hold lasts HOLD ms from its
+  // message, and messages go at most every 100 ms, so drawing resumes 200 to 300 ms
+  // after the last of them.
+  var HOLD = 300, heldTo = 0;
+  function hold() {
+    var now = Date.now();
+    if (now + HOLD - heldTo < 100) return;
+    heldTo = now + HOLD;
+    if (worker) worker.postMessage({ hold: HOLD });
+    else if (here) here.run.hold(HOLD);
+  }
+  doc.addEventListener('scroll', hold, { capture: true, passive: true });
+  doc.addEventListener('deckmove', hold);
   var resizing = 0;
   window.addEventListener('resize', function () {
     window.clearTimeout(resizing);
