@@ -322,3 +322,33 @@ One Chromium deck run at 1× dropped 2 frames. Four reruns dropped none.
 **Not met yet:**
 - Idle on the E-cores alone (23–26% in Chromium);
 - Firefox's deck at 4× (next).
+
+## Step 7, continued: the Firefox deck at 4× (not met)
+
+**Measured.** Firefox, 2560×1440@1.5, its content process limited to a quarter of a core, deck scene (8 moves), frames over 20 ms per run. Each change was tried alone, as a patched copy, 3–4 runs each:
+
+| Variant | Frames over 20 ms | Main thread ms/s |
+|---|---|---|
+| As shipped | 7, 9, 9, 13 | 57–65 |
+| Only the rows next to the current one shown (fewer panels on screen) | 10, 11, 12, 12 | 57–62 |
+| No FLIP (the selected card's size changes at once) | 8, 9, 10, 11 | 55–57 |
+| No transition on the strips | 9, 11, 12 | 55–62 |
+| No transition on the cards' `translate` | 6, 7, 9 | 47–52 |
+| No transition on the rows | 7, 7, 12 | 50–52 |
+| No background (`--no-space`) | 5, 5, 6, 6 | 55–57 |
+| Motion off (step 6: nothing slides) | 2, 2 | 32–37 |
+| No moves at all (Shift presses: the measuring loop alone) | 0, 1, 1 | 12–17 |
+
+**What it shows.**
+- **The cost per move.** Each move costs Firefox's main thread about 20 ms of CPU. About half of it comes when the move happens: the classes, a restyle and layout of the two cards that change size, and a new display list. The other half is spread over the slide's frames, a little for every element that moves.
+- **No single element dominates.** Fewer panels on screen did not lower it, nor did dropping any one animation.
+- **Why the frames drop.** Under the quarter-core quota, which comes in 10 ms periods, any burst over 2.5 ms waits for the next period.
+- **The background is not drawing during a slide; it competes between moves.** It is held during the slide (step 4) but shares the quota: it draws in the 200 ms between one move's hold ending and the next key.
+
+At 1× Firefox drops none, and Chromium drops none at 1× or 4×.
+
+**Not changed.**
+- Fewer rows on screen would change the look and measured no gain.
+- A longer hold would keep the stars still for most of any keyboard browsing, for at best the `--no-space` figure, which still misses the target.
+
+The target stays unmet for Firefox at 4× in this setup. The cgroup is the nearest Firefox has to Chromium's CPU slowdown, and it is harsher on bursts (see perf.mjs).
