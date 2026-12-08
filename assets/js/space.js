@@ -13,7 +13,7 @@
      over them the black hole, a canvas only as large as itself, clear where it is dark
      so the stars show up to its edge.
    - Glyphs come from atlases drawn once per size. Each frame draws only the cells that
-     changed. The stars move at 20 frames a second, and the black hole's disk, which
+     changed. The stars move at 15 frames a second, and the black hole's disk, which
      turns slowly, at half that, for as long as the page is shown. The picture follows
      the clock, so it is the same on every page and does not jump when another opens.
    - While the page itself moves (a scroll, a slide of the homepage deck), no frames
@@ -71,7 +71,11 @@
   var R_IN = 1.7, R_OUT = 4, K = 0.17;   // disk edges (in shadow radii) and tilt
   var SPIN = 0.35;          // radians a second at the disk's inner edge
   var BANDS = 6;            // the disk turns in rings, faster inside (Kepler)
-  var FPS = 20;
+  // frames a second for the stars (the black hole's disk, half that). Measured in
+  // headless browsers, where compositing is done in software: every frame repaints
+  // nearly the whole window, as the stars are all over it, so the cost follows the
+  // frame rate; 20 cost 20-25% of a core at rest, 15 costs 16-18% (docs/perf).
+  var FPS = 15;
   // canvas pixels per CSS pixel for the stars, at most: the stars are drawn at this
   // resolution and the browser scales the canvas up to the screen's (see geometry)
   var STARS_RATIO = 1;
@@ -458,11 +462,11 @@
   // The drawing reports, about every WINDOW ms of drawing, the share of its frames it
   // got drawn. Where frames go missing, the device or the browser cannot keep up, so
   // it draws less, one level at a time, and never below a floor that still moves:
-  //   0  as designed
+  //   0  as designed (FPS)
   //   1  the black hole at one canvas pixel per CSS pixel, like the stars (on sharper
   //      screens; measured, the one resolution that costs less when it is lowered)
-  //   2  15 frames a second
-  //   3  12 frames a second
+  //   2  12 frames a second
+  //   3  10 frames a second
   //   4  10 frames a second, with 60% of the stars (the floor)
   // A window is short if under 85% of its frames were drawn (a busy or slowed device
   // drew 75-89%; a device that keeps up draws 96-100%, coarse clocks included). Two
@@ -472,10 +476,10 @@
   // starts where the last left off. localStorage 'space-level' sets a level and keeps
   // it there, for measurements and tests.
   var LEVELS = [
-    { sharp: true, fps: 20, stars: 1 },
-    { sharp: false, fps: 20, stars: 1 },
-    { sharp: false, fps: 15, stars: 1 },
+    { sharp: true, fps: FPS, stars: 1 },
+    { sharp: false, fps: FPS, stars: 1 },
     { sharp: false, fps: 12, stars: 1 },
+    { sharp: false, fps: 10, stars: 1 },
     { sharp: false, fps: 10, stars: 0.6 },
   ];
   function stored(store, key) { try { return window[store].getItem(key); } catch (e) { return null; } }

@@ -266,3 +266,59 @@ With motion on, the numbers match step 5. With it off, the background costs noth
 One noisy run: Chromium scroll at 4× dropped 7 frames in one of two runs with motion off and 0 in the other. Nothing that differs between the two settings runs during a scroll, since the background is held then.
 
 **Visual cost:** a fifth item on the footer line, drawn like the links beside it.
+
+## Step 7: the idle target (background under 20% of a core in headless Chromium)
+
+After steps 2–6, idle Chromium at 2560×1440@1.5 was at 22.5–26% with all cores, so step 7 was due. First, where the cost goes. Idle on About, 2 runs each, all cores, with patched copies of space.js:
+
+| Variant | Chromium | Firefox |
+|---|---|---|
+| Nothing drawn (the loop still runs) | 1.2–1.7% | 3.2–3.5% |
+| One pixel changed a frame, no hole | 4.2–5% (compositor 1%) | 17.8–19.6% |
+| Stars only, no hole | 18.9% (compositor 10.2%, worker 7.8%) | 22.1–22.2% |
+| As shipped | 22–25% | 23–27% |
+
+**Chromium** composites only the area that changed. The stars are all over the window, and the browser merges what changed into one rectangle, so every frame recomposites nearly the whole window.
+
+**Firefox** recomposites the whole canvas on every commit, whatever changed.
+
+**The tries:**
+- **DOM stars.** The changed area stays window-wide, and 400–600 changing cells a frame would move to the page's own thread. An earlier version drew the stars as text and was costlier, so this was not built.
+- **WebGL for the stars** (a prototype: one textured quad per lit cell, the whole frame redrawn). Chromium idle went to 52.7–72.7% at 2560×1440@1.5 and 59.5–70.6% at 1920×1080. Headless Chromium runs WebGL on a software GL, SwiftShader. Headless Firefox has no WebGL here at all. Dropped. On a real GPU it may well be cheaper, but that cannot be measured here.
+- **`desynchronized: true`** on both canvases: Chromium 24.4–25.8%, Firefox 24.4–27.2%. No change; dropped.
+- **The black hole on every third frame instead of every other:** Chromium 22.3–24.5%, Firefox 26.2–27.1%. No change; dropped.
+- **15 frames a second instead of 20.** Clock speed makes single runs noisy: the governor is powersave, and the performance cores clock down at light load. So 20 and 15 were run interleaved, A B A B A B, idle, one run each:
+
+| | 20 fps | 15 fps |
+|---|---|---|
+| Chromium, all cores | 24.4, 23.4, 19.7% | 18.4, 17.5, 16.3% |
+| Firefox, all cores | 23.3, 22.3, 21.8% | 16.6, 16.9, 16.5% |
+| Chromium, E-cores | 27.5, 29.8, 28.1% | 23.1, 23.5, 23% |
+| Firefox, E-cores | 27.2, 27.2, 28.7% | 21.8, 20.2, 20.7% |
+
+**Kept: 15 frames a second** (the black hole's disk at 7.5). The quality ladder below it is now:
+- the black hole at 1 pixel per CSS pixel;
+- 12 fps;
+- 10 fps;
+- 10 fps with 60% of the stars.
+
+**Full run after the change** (2 runs; all cores unless marked):
+
+| Scene | Before (step 6) | 15 fps |
+|---|---|---|
+| Idle, Chromium 2560×1440@1.5 | 25.1–26.1% | 16.3–17.3% |
+| Idle, Chromium 1920×1080@1 | 21.8–23.6% (step 7 tries) | 15.7–16.7% |
+| Idle, Firefox 2560×1440@1.5 | 23.3–26.4% | 16.1–17.7% |
+| Idle, Chromium, E-cores | 31–35% (step 5) | 22.9–26.3% |
+| Idle, Firefox, E-cores | 32–33.4% (step 5) | 26.5–26.6% |
+| Deck, Chromium 4×, frames over 20 ms | 0 | 0 |
+| Deck, Firefox 4×, frames over 20 ms | 8–12 | 9–10 (E-cores 13–19) |
+| Scroll, Firefox 4×, frames over 20 ms | 1–3 | 0 (E-cores 1–3) |
+
+One Chromium deck run at 1× dropped 2 frames. Four reruns dropped none.
+
+**Visual cost:** the stars step 15 times a second instead of 20, so fast stars near the edges jump a little further each frame. The look is otherwise the same. To go back, set `FPS` in space.js to 20.
+
+**Not met yet:**
+- Idle on the E-cores alone (23–26% in Chromium);
+- Firefox's deck at 4× (next).
