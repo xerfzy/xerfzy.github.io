@@ -500,12 +500,11 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
 }
 @keyframes rows-late { to { visibility: visible; } }
 
-/* no animation on load, after a search, while the window is resized, or when reduced
-   motion is asked for */
-.rows.still, .rows.still * { transition: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  .rows.deck, .rows.deck * { transition: none !important; }
-}
+/* no animation on load, after a search, while the window is resized, or with motion
+   off (keys.js sets data-motion on <html>: off where reduced motion is asked for, until
+   the footer switch says otherwise) */
+.rows.still, .rows.still *,
+[data-motion="off"] .rows.deck, [data-motion="off"] .rows.deck * { transition: none !important; }
 
 /* ---------- lists elsewhere: the same boxes, in a wrapping grid ---------- */
 
@@ -619,6 +618,21 @@ pre code { overflow-wrap: normal; font-size: 1em; font-weight: 400; }
 footer { margin: 3rem 0 var(--end); padding-top: 1rem; border-top: 1px solid var(--rule); }
 footer p { margin: 0; font-size: 0.9rem; color: var(--dim); }
 footer a { color: var(--muted); }
+/* the motion switch (added by keys.js), drawn like the links beside it */
+footer .motion {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+footer .motion:hover { background: var(--hi); color: var(--bg); text-decoration: none; }
 
 /* Added by keys.js, so it never shows without the script. It sits in the normal
    flow after the footer and sticks to the bottom of the window while the page scrolls. */
@@ -654,14 +668,17 @@ footer a { color: var(--muted); }
   .keys:not(.searching) { display: none; }
   nav.main a { padding-block: 0.4em; }
   footer a, .crumbs a { padding-block: 0.6em; }
+  footer .motion { padding-block: 0.6em; margin-block: -0.6em; }
   footer p { line-height: 2.4; }
   .strip { scroll-snap-type: x mandatory; }
   .filter input, .filter select { min-height: 2.75rem; }
 }
 
+/* without keys.js, as the system asks; with it, as the motion switch says */
 @media (prefers-reduced-motion: reduce) {
-  .card, .entries > li { transition: none; }
+  :root:not([data-motion="on"]) .card, :root:not([data-motion="on"]) .entries > li { transition: none; }
 }
+[data-motion="off"] .card, [data-motion="off"] .entries > li { transition: none; }
 
 @media (forced-colors: active) {
   .card.sel, .card:focus-visible, .entries > li:focus-within { outline: 3px solid Highlight; outline-offset: 2px; }

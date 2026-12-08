@@ -183,13 +183,13 @@ test('space background: draws less where frames go missing, down to a floor that
   expect(await level(), 'two in a row go down a level').toBe('1');
   await report(0.6, 20);
   expect(await level(), 'never below the floor').toBe('4');
-  // at the floor it still moves
+  // at the floor it still moves (polled: a browser under the load of the whole suite
+  // can go most of a second without a frame)
   await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
   await page.waitForTimeout(800);
   const stars = () => page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } });
   const a = await stars();
-  await page.waitForTimeout(800);
-  expect((await stars()).equals(a), 'the floor still moves').toBe(false);
+  await expect.poll(async () => (await stars()).equals(a), { message: 'the floor still moves', timeout: 5000 }).toBe(false);
   // the next page starts where this one left off, and full windows bring it back up
   await page.goto('projects/');
   expect(await level()).toBe('4');
@@ -203,6 +203,96 @@ test('space background: draws less where frames go missing, down to a floor that
   await report(0.5, 6);
   expect(await page.evaluate(() => sessionStorage.getItem('space-level'))).toBe('3');
   await ctx.close();
+});
+
+// One switch for all motion (keys.js, "motion on or off"): the background, the deck's
+// slides and smooth scrolling.
+test('motion switch: in every footer, off by default with reduced motion, chosen once for every page and tab', async ({ browser }) => {
+  // the background alone: still if nothing changes in a second; moving if something
+  // changes within five (a loaded browser can go most of a second without a frame)
+  const look = async (page, test) => {
+    await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
+    const shot = () => page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } });
+    await page.waitForTimeout(300);
+    await test(shot, await shot());
+    await page.evaluate(() => { for (const el of document.body.children) el.style.visibility = ''; });
+  };
+  const still = (page, message) => look(page, async (shot, a) => {
+    await page.waitForTimeout(1000);
+    expect((await shot()).equals(a), message).toBe(true);
+  });
+  const moving = (page, message) => look(page, (shot, a) =>
+    expect.poll(async () => (await shot()).equals(a), { message, timeout: 5000 }).toBe(false));
+  const button = (page) => page.getByRole('button', { name: 'Motion', exact: true });
+  for (const [reducedMotion, on] of [['no-preference', true], ['reduce', false]]) {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion });
+    const page = await ctx.newPage();
+    for (const path of ['', 'about/', 'projects/', '404.html']) {
+      await page.goto(path);
+      await expect(button(page), `${path} (${reducedMotion})`).toHaveAttribute('aria-pressed', String(on));
+      await expect(button(page)).toHaveText(on ? 'Motion on' : 'Motion off');
+      await expect(page.locator('html')).toHaveAttribute('data-motion', on ? 'on' : 'off');
+    }
+    if (on) await moving(page, `the background, ${reducedMotion}`);
+    else await still(page, `the background, ${reducedMotion}`);
+    await ctx.close();
+  }
+
+  // with reduced motion asked for, the switch still turns it on, for every page, and m
+  // turns it off again; another open tab follows
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage(), other = await ctx.newPage();
+  await other.goto('research/');
+  await page.goto('about/');
+  await button(page).click();
+  await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
+  await moving(page, 'switched on');
+  await expect(other.locator('html'), 'the other tab follows').toHaveAttribute('data-motion', 'on');
+  await page.goto('projects/');
+  await expect(button(page), 'kept for the next page').toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('m');
+  await expect(button(page)).toHaveAttribute('aria-pressed', 'false');
+  await still(page, 'm switches it off');
+  // axe with the switch off (the page tests run it on)
+  await page.evaluate(() => { for (const c of document.querySelectorAll('canvas.space')) c.style.display = 'none'; });
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+  await ctx.close();
+});
+
+test('motion switch: off means no slides in the deck; works where storage is refused; absent without JavaScript', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const page = await ctx.newPage();
+  await page.goto('');
+  await expect(page.locator('.rows.deck')).toHaveCount(1);
+  const slides = async () => {
+    await page.keyboard.press('ArrowRight');
+    const n = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+    await page.waitForTimeout(400);
+    return n;
+  };
+  expect(await slides(), 'motion on: the deck slides').toBeGreaterThan(0);
+  await page.keyboard.press('m');
+  expect(await slides(), 'motion off: it moves at once').toBe(0);
+  await ctx.close();
+
+  const refused = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  await refused.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }));
+  const p2 = await refused.newPage();
+  await p2.goto('about/');
+  const b = p2.getByRole('button', { name: 'Motion', exact: true });
+  await expect(b).toHaveAttribute('aria-pressed', 'true');
+  await b.click();
+  await expect(b, 'switched for this page').toHaveAttribute('aria-pressed', 'false');
+  await refused.close();
+
+  const nojs = await browser.newContext({ javaScriptEnabled: false });
+  const p3 = await nojs.newPage();
+  for (const path of ['', 'about/']) {
+    await p3.goto(path);
+    await expect(p3.locator('footer button')).toHaveCount(0);
+  }
+  await nojs.close();
 });
 
 // LibreWolf, and Firefox with privacy.resistFingerprinting, round clocks to 16.7 ms and

@@ -229,3 +229,40 @@ In every normal condition of the full run the level stayed at 0, and the numbers
 During a deck slide or a scroll the background is held (step 4), so no window completes and nothing adapts. The frames dropped there are the page's own.
 
 **Kept.** It changes nothing where the device keeps up, and it lets a device that cannot keep up draw a third as much while still moving.
+
+## Step 6: a motion switch
+
+**What changed.** keys.js adds a switch, "Motion on / off", at the end of every footer line, and `m` on every page. Without JavaScript it is absent (nothing moves then anyway).
+
+**What it controls.** One switch covers everything that moves:
+- the space background;
+- the deck's slides;
+- smooth scrolling.
+
+Reduced motion already turned those three off together.
+
+**Default and memory.**
+- It is off where the system asks for reduced motion, on elsewhere.
+- A choice made with it wins over either default. It is kept in localStorage for every page, and other open tabs follow through the storage event.
+- Where storage is refused, the choice lasts for the page.
+
+**For the rest of the site.**
+- The state is `data-motion` on `<html>`; site.css and space.js read it.
+- Without keys.js, the CSS falls back to the reduced-motion query.
+- `perf.mjs --motion off` sets it.
+
+**Measured** (2560×1440@1.5, all cores, 2 runs):
+
+| Scene | Motion on (as step 5) | Motion off |
+|---|---|---|
+| Idle, Chromium 1× | 25.1–26.1% | 0% |
+| Idle, Firefox 1× | 23.3–26.4% | 1.7–2% |
+| Deck, Chromium 4×: CPU without the main thread; frames over 20 ms | 15.2–19.7%; 0 | 3.2–3.5%; 0 |
+| Deck, Firefox 4×: CPU; frames over 20 ms | 51.8–56.8%; 8–12 | 11–14%; 2 |
+| Scroll, Firefox 4×: frames over 20 ms | 1–3 | 0–1 |
+
+With motion on, the numbers match step 5. With it off, the background costs nothing at rest. The deck moves at once, so its frames are cheap.
+
+One noisy run: Chromium scroll at 4× dropped 7 frames in one of two runs with motion off and 0 in the other. Nothing that differs between the two settings runs during a scroll, since the background is held then.
+
+**Visual cost:** a fifth item on the footer line, drawn like the links beside it.

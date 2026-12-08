@@ -446,7 +446,13 @@
     var h = scratch.fillStyle;
     return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
   }
-  function moving() { return !reduce.matches && doc.visibilityState !== 'hidden'; }
+  // Motion is on or off as keys.js says (data-motion on <html>: the footer switch, or
+  // reduced motion until it is used); without keys.js, as the system asks.
+  function calm() {
+    var m = doc.documentElement.getAttribute('data-motion');
+    return m ? m === 'off' : reduce.matches;
+  }
+  function moving() { return !calm() && doc.visibilityState !== 'hidden'; }
 
   // ---- quality ------------------------------------------------------------------
   // The drawing reports, about every WINDOW ms of drawing, the share of its frames it
@@ -554,6 +560,7 @@
     drawHere();
   }
   reduce.addEventListener('change', run);
+  doc.addEventListener('motionchange', run);
   doc.addEventListener('visibilitychange', run);
   // Hold the frames while the page moves: a scroll of the window or of anything in it
   // (scroll events reach the document's capture listeners from any scroller), and the

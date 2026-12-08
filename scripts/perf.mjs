@@ -20,6 +20,8 @@
 //   --no-space                      block space.js (the page without its background)
 //   --level 2                       fix the background's quality level (space.js, "quality"),
 //                                   through localStorage 'space-level'; by default it adapts
+//   --motion off                    the site's motion switch off (keys.js), through
+//                                   localStorage 'motion'
 //   --cpus 0-11                     pin the browsers to these CPUs (taskset), e.g. the
 //                                   performance cores of a hybrid CPU, for steadier numbers
 //   --json file                     also write every record as JSON
@@ -68,6 +70,7 @@ const RUNS = Number(opt('runs', '2'));
 const NO_SPACE = argv.includes('--no-space');
 const CPUS = opt('cpus', '');
 const LEVEL = opt('level', '');
+const MOTION = opt('motion', '');
 const JSON_OUT = opt('json', '');
 
 const SIZE = {
@@ -245,6 +248,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
     });
     if (NO_SPACE) await context.route('**/space.js', (r) => r.abort());
     if (LEVEL) await context.addInitScript((n) => localStorage.setItem('space-level', n), LEVEL);
+    if (MOTION) await context.addInitScript((m) => localStorage.setItem('motion', m), MOTION);
     const page = await context.newPage();
     let cdp = null;
     if (!isFirefox) {
@@ -360,7 +364,7 @@ const out = [];
 const sys = (f) => read(f).trim() || '?';
 const power = fs.existsSync('/sys/class/power_supply/AC/online') ? (sys('/sys/class/power_supply/AC/online') === '1' ? 'on AC' : 'on battery') : '';
 out.push(`${os.cpus()[0].model}, ${os.cpus().length} threads, governor ${sys('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor')}${power ? ', ' + power : ''}; ${chromium.name()} ${(await chromium.launch().then(async (b) => { const v = b.version(); await b.close(); return v; }))}, ${firefox.name()} ${(await firefox.launch().then(async (b) => { const v = b.version(); await b.close(); return v; }))}.`);
-out.push(`Measured ${new Date().toISOString().slice(0, 10)}, ${RUNS} run(s) each${NO_SPACE ? ', space.js blocked' : ''}${LEVEL ? `, background at quality level ${LEVEL}` : ''}${CPUS ? `, pinned to CPUs ${CPUS}` : ''}; ranges are min–max over runs. ${Math.round((Date.now() - started) / 1000)} s in all.`);
+out.push(`Measured ${new Date().toISOString().slice(0, 10)}, ${RUNS} run(s) each${NO_SPACE ? ', space.js blocked' : ''}${LEVEL ? `, background at quality level ${LEVEL}` : ''}${MOTION ? `, motion ${MOTION}` : ''}${CPUS ? `, pinned to CPUs ${CPUS}` : ''}; ranges are min–max over runs. ${Math.round((Date.now() - started) / 1000)} s in all.`);
 for (const scene of SCENES) {
   out.push('', `**${scene}**`, '');
   const frames = scene !== 'idle';

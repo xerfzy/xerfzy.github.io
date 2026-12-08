@@ -5,6 +5,7 @@
 //   homepage     ↑↓ / k j : rows    ←→ / h l : cards    Enter : open    / : search
 //   card pages   ↑↓←→ / hjkl : move between boxes    Esc : up a level
 //   text pages   j k : scroll    g G : top / end    Esc : up a level
+//   every page   m : motion on or off (also a button in the footer)
 //
 // On wide screens with a mouse and keyboard the homepage is a deck (the .deck class;
 // the layout is in site.css). The selected card sits large at the centre of the window,
@@ -19,9 +20,66 @@
 (function () {
   'use strict';
   var doc = document;
+  var root = doc.documentElement;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var motion = function () { return reduce.matches ? 'auto' : 'smooth'; };
   var arr = function (list) { return Array.prototype.slice.call(list); };
+
+  // ---- motion on or off ----------------------------------------------------------
+  // One switch for everything that moves: the space background (space.js), the deck's
+  // slides and smooth scrolling. It starts off where the system asks for reduced
+  // motion and on elsewhere; a choice made with it (the footer button, or m) wins over
+  // either, is kept in localStorage for every page and reaches other open tabs through
+  // the storage event. Where storage is refused the choice lasts for the page. The
+  // state is data-motion="on" or "off" on <html>, set here before anything is drawn
+  // (this script runs before space.js); site.css and space.js read it, and a change
+  // fires motionchange on the document. Without this script nothing moves but what CSS
+  // animates, and reduced motion turns that off.
+  var MOTION = 'motion', choice = stored(), toggle = null, state = null;
+  function stored() { try { return window.localStorage.getItem(MOTION); } catch (e) { return null; } }
+  function moves() { return choice === 'on' || choice === 'off' ? choice === 'on' : !reduce.matches; }
+  function showMotion() {
+    var on = moves();
+    if (root.getAttribute('data-motion') === (on ? 'on' : 'off')) return;
+    root.setAttribute('data-motion', on ? 'on' : 'off');
+    pressed();
+    doc.dispatchEvent(new Event('motionchange'));
+  }
+  function switchMotion() {
+    choice = moves() ? 'off' : 'on';
+    try { window.localStorage.setItem(MOTION, choice); } catch (e) { /* for this page only */ }
+    showMotion();
+  }
+  showMotion();
+  reduce.addEventListener('change', showMotion);
+  window.addEventListener('storage', function (e) {
+    if (e.key !== MOTION && e.key !== null) return;
+    choice = stored();
+    showMotion();
+  });
+  function pressed() {
+    if (!toggle) return;
+    toggle.setAttribute('aria-pressed', String(moves()));
+    state.textContent = moves() ? ' on' : ' off';
+  }
+  var calm = function () { return root.getAttribute('data-motion') === 'off'; };
+  var motion = function () { return calm() ? 'auto' : 'smooth'; };
+
+  // the button, at the end of the footer line, after the date; the visible "on" or
+  // "off" is for the eye, and screen readers hear the pressed state instead
+  var footer = doc.querySelector('footer p');
+  if (footer) {
+    toggle = doc.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'motion';
+    toggle.appendChild(doc.createTextNode('Motion'));
+    state = doc.createElement('span');
+    state.setAttribute('aria-hidden', 'true');
+    toggle.appendChild(state);
+    pressed();
+    toggle.addEventListener('click', switchMotion);
+    footer.appendChild(doc.createTextNode('\u00a0| '));
+    footer.appendChild(toggle);
+  }
 
   var rowsEl = doc.querySelector('.rows');
   var entries = doc.querySelector('main .entries');
@@ -58,6 +116,7 @@
     hint('j k', 'scroll'); hint('g G', 'top / end');
     if (parent) hint('Esc', 'up');
   }
+  hint('m', 'motion');
   bar.appendChild(hints);
 
   // homepage search lives in the bar, like a command line
@@ -391,7 +450,7 @@
     };
   })(0.2, 0.8, 0.2, 1);
   var flips = [];
-  var still = function () { return reduce.matches || rowsEl.classList.contains('still'); };
+  var still = function () { return calm() || rowsEl.classList.contains('still'); };
   function shown(f) { // the size f's card is drawn at now
     var p = ease(Math.min(1, (f.box.currentTime || 0) / MOVE));
     return { w: f.from.w + (f.to.w - f.from.w) * p, h: f.from.h + (f.to.h - f.from.h) * p };
@@ -702,6 +761,11 @@
     if (key === '/' && (mode === 'home' || pageSearch)) {
       e.preventDefault();
       if (mode === 'home') openSearch(); else pageSearch.focus();
+      return;
+    }
+    if (key === 'm') {
+      e.preventDefault();
+      switchMotion();
       return;
     }
     if (key === 'Escape') {
