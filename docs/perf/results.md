@@ -352,3 +352,50 @@ At 1× Firefox drops none, and Chromium drops none at 1× or 4×.
 - A longer hold would keep the stars still for most of any keyboard browsing, for at best the `--no-space` figure, which still misses the target.
 
 The target stays unmet for Firefox at 4× in this setup. The cgroup is the nearest Firefox has to Chromium's CPU slowdown, and it is harsher on bursts (see perf.mjs).
+
+## Step 7, last: the ladder at 15 fps, phones, resistFingerprinting
+
+**The levels after the change to 15 fps.** Idle on About, 2560×1440@1.5, E-cores, each level fixed. Levels 3 and 4 were run interleaved, one run each:
+
+| Level | Chromium | Firefox |
+|---|---|---|
+| 0, 15 fps | 21.9% | 21.9% |
+| 1, softer black hole | 17.4% | 18.6% |
+| 2, 12 fps | 15% | 15% |
+| 3, 10 fps | 11.8, 11.9, 12.2% | 12.7, 11.7, 12.2% |
+| 4, 10 fps with 60% of the stars | 10.6, 10.9, 11.4% | 12.9, 10.7, 13.3% |
+
+**Fewer stars alone saved little.** Level 4 was barely cheaper than level 3, which matches step 7: the cost follows the frames, not the stars drawn.
+
+**The floor is now 8 frames a second with 60% of the stars.** Interleaved against level 3:
+
+| Level | Chromium | Firefox |
+|---|---|---|
+| 3, 10 fps | 12.2, 11.9, 11.9% | 11.8, 11.4, 12.9% |
+| 4, 8 fps with 60% of the stars | 8.6, 9.6, 9.2% | 9.6, 11.4, 11.1% |
+
+**Phone, 392×751@2.75** (all cores, 2 runs), against the baseline:
+
+| Scene | Baseline | Now |
+|---|---|---|
+| Idle, Chromium | 13.1–14.6% | 5.2–6.4% |
+| Idle, Firefox | 15.6–18.3% | 8.3–8.7% |
+| Strips (no deck on phones), Chromium 1× | 26.2% | 11.2–12% |
+| Strips, Firefox 1× | 29.4–39.1% | 21.2–22.1% |
+| Strips, Firefox 4×, frames over 20 ms | 0–2 | 1 |
+| Scroll, Chromium 1× | 28.7–30.5% | 10.8–11.3% |
+| Scroll, Firefox 1× | 42.8–48.3% | 21.8–24.8% |
+| Scroll, frames over 20 ms (both, 1× and 4×) | 0–1 | 0 |
+
+On the E-cores: phone idle 7.5–8.6% in Chromium and 9.2% in Firefox; scrolling dropped no frames.
+
+The star canvas at ratio 1 is scaled up 2.75× here. Unlike ratio 0.5 on a 1.5× screen, it is not dearer: the canvas is small.
+
+**Firefox with resistFingerprinting** (told ratio 2), 1×, 2 runs. Its frame gaps are rounded, so only CPU counts:
+
+| Scene | Baseline | Now |
+|---|---|---|
+| Idle, 1920×1080@1 | 47–55.3% | 19.3–22.6% |
+| Idle, 2560×1440@1.5 | 33.5–36.8% | 11.6–13.8% |
+| Deck, 1920×1080@1 | 100.3–101.1% | 50.5–54.6% |
+| Deck, 2560×1440@1.5 | 84.2–94.4% | 40.4–48% |

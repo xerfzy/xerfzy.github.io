@@ -170,7 +170,7 @@ The same file runs in two places: on the page, and as the worker (`typeof docume
     - 1: the black hole at one canvas pixel per CSS pixel (skipped on 1× screens);
     - 2: 12 frames a second;
     - 3: 10;
-    - 4, the floor: 10 frames a second with 60% of the stars.
+    - 4, the floor: 8 frames a second with 60% of the stars.
   - **Memory:** the level is kept in sessionStorage, so each page starts where the last left off. localStorage `space-level` fixes it, for `perf.mjs --level` and the tests.
 - **Fallback:** if `transferControlToOffscreen` or Worker is missing, or the worker fails, everything below runs on the page instead. Older Safari, for example.
 
@@ -369,7 +369,7 @@ Each step was measured before and after with `scripts/perf.mjs` and committed on
 | **Deck: only `transform`, `translate` and `opacity` animate.** FLIP for the card's growth, gradient overlays instead of the mask, containment, measured once per resize. | Chromium deck main thread 44–46 → 30–31 ms/s (4×: 105–111 → 58.5); paint over 8 moves 43.8 → 9.4 ms. Firefox 4× drops 20–23 → 11–13. Chromium E-core drops 42–43 → 6–25. | A growing or shrinking card's 1 px border scales with it for 0.2 s. Border brightness changes at once on a row change. The stage's top and bottom fades also darken the stars behind. At rest, within a pixel of before. |
 | **Stars' canvas at 1 canvas pixel per CSS pixel** at most (was the device ratio) | Idle Chromium 35–39% → 22–25% (E-cores 61% → 30–33%). Firefox 31–38% → 23–28%. resistFingerprinting 1920×1080: 47–55% → 31–32%. Chromium E-core deck drops → 0. | Stars slightly softer on screens sharper than 1×. Unchanged on 1× screens. Ratio 0.5 was tried, shown and measured costlier, so it was not used. |
 | **No star frames while the page scrolls or the deck slides** | Firefox 4× scroll drops 2–3 → 0 (E-cores 15–18 → 2). Chromium scroll CPU down a third. | The stars stand still during a scroll or a slide and carry on 0.2–0.3 s after. |
-| **Adaptive quality,** from frames drawn against frames due over windows of 2.5 s or more | Changes nothing where the device keeps up: level 0 in every normal run, resistFingerprinting included. A starved Firefox (1/24 of a core) stepped down to the floor in 43 s and kept moving. Each level costs less than the one above (E-cores, Chromium: 30–35% → 11–12% at the floor). | Only where frames go missing: a softer black hole, then 12 and 10 frames a second, then 60% of the stars. |
+| **Adaptive quality,** from frames drawn against frames due over windows of 2.5 s or more | Changes nothing where the device keeps up: level 0 in every normal run, resistFingerprinting included. A starved Firefox (1/24 of a core) stepped down to the floor in 43 s and kept moving (measured with the 20 fps ladder). Each level costs less than the one above. Idle on the E-cores, Chromium, levels 0–4: 21.9, 17.4, 15, 11.8–12.2 and 8.6–9.6%. | Only where frames go missing: a softer black hole, then 12, 10 and 8 frames a second, the last with 60% of the stars. |
 | **Motion switch** in every footer, and `m` | With motion off: idle 0–2%, and the deck moves at once. | A fifth item on the footer line. |
 | **Stars at 15 frames a second** (was 20) | Idle Chromium 20–25% → 16–18% (interleaved runs). Firefox 22–23% → 16.5–17%. Chromium E-cores 28–30% → 23%. | Fast stars near the edges jump a little further each frame. |
 
@@ -380,7 +380,9 @@ Each step was measured before and after with `scripts/perf.mjs` and committed on
 - the black hole on every third frame: no change;
 - fewer rows on screen, and no FLIP: neither lowered Firefox's deck drops.
 
-DOM stars were not built. The area that changes each frame would still span the window, because both compositors merge it into one rectangle, and 400–600 changing cells a frame would move to the page's thread.
+DOM stars were not built, by reasoning rather than measurement:
+- The page's own work would grow. 400–600 cells change each frame, and that work would move to the page's thread.
+- The compositing cost would stay. In Chromium, which composites only what changed, the change would still span the window: it merges it into one rectangle (measured above with a canvas). Firefox recomposites the whole canvas on every commit (also measured), but how it would treat moving elements was not measured.
 
 **Against the targets** (2560×1440@1.5, 4× slowdown, all cores):
 
@@ -390,6 +392,13 @@ DOM stars were not built. The area that changes each frame would still span the 
 | Idle background under 20% of a core in headless Chromium (no slowdown) | 35–39% | 16.3–17.3% (1920×1080: 15.7–16.7%); E-cores 23–26%, from 61% |
 | Scrolling a text page: no frames over 20 ms | Chromium 0, Firefox 1–3 | Chromium 0, Firefox 0 (E-cores 1–3, from 17) |
 | Background still moving after 60 s with resistFingerprinting | yes | yes (test) |
+
+**Phones and other ratios.** A phone, 392×751@2.75 (all cores):
+- Idle: Chromium 13.1–14.6% → 5.2–6.4%, Firefox 15.6–18.3% → 8.3–8.7%.
+- Scrolling a text page: Chromium 28.7–30.5% → 10.8–11.3%, Firefox 42.8–48.3% → 21.8–24.8%.
+- No frames over 20 ms at 1×, and at most 1 at 4×.
+
+resistFingerprinting tells pages the ratio is 2. Idle there: 1920×1080, 47–55% → 19.3–22.6%; 2560×1440, 33.5–36.8% → 11.6–13.8%.
 
 **The Firefox deck at 4×.** The page itself costs this, not the background:
 - Firefox drops 5–6 frames even with the background blocked. Before the work, with it blocked, it dropped 6–7.

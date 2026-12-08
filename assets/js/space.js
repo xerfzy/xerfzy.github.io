@@ -467,7 +467,8 @@
   //      screens; measured, the one resolution that costs less when it is lowered)
   //   2  12 frames a second
   //   3  10 frames a second
-  //   4  10 frames a second, with 60% of the stars (the floor)
+  //   4  8 frames a second, with 60% of the stars (the floor; fewer stars alone saved
+  //      little, as the cost follows the frames)
   // A window is short if under 85% of its frames were drawn (a busy or slowed device
   // drew 75-89%; a device that keeps up draws 96-100%, coarse clocks included). Two
   // short windows in a row go down a level; twelve full ones in a row (half a minute)
@@ -480,7 +481,7 @@
     { sharp: false, fps: FPS, stars: 1 },
     { sharp: false, fps: 12, stars: 1 },
     { sharp: false, fps: 10, stars: 1 },
-    { sharp: false, fps: 10, stars: 0.6 },
+    { sharp: false, fps: 8, stars: 0.6 },
   ];
   function stored(store, key) { try { return window[store].getItem(key); } catch (e) { return null; } }
   var fixed = stored('localStorage', 'space-level');
