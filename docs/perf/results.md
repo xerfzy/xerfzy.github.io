@@ -179,3 +179,53 @@ What changed:
 - The slowed content process gets 2.5 ms in each 10 ms, so a move's frame spans two slices.
 
 **Visual cost:** the stars stand still while a page scrolls and during a deck slide, and carry on 0.2–0.3 s after.
+
+## Step 5: adaptive quality
+
+What changed (space.js, "quality"):
+- **The count.** The drawing counts the frames it draws against those due, over windows of 2.5 s or more of drawing time. A hold or a change of frame rate starts a new window. No single frame's timing is read.
+- **Going down.** A window is short if under 85% of its frames were drawn, and two short windows in a row go down a level.
+- **Going back up.** Twelve full windows in a row, about half a minute, go back up one level. A level that turns out too slow again within a minute of going up is retried twice as late each time.
+- **Memory.** The level is kept for the session, so each page starts where the last left off. localStorage `space-level` fixes a level, for `perf.mjs --level` and the tests.
+- **Reports.** `perf.mjs` now reports the level at the end of each scene. Its Firefox slowdown takes longer cgroup periods above 10×, as the kernel's smallest quota is 1 ms.
+
+**The signal was checked first, with a patched copy that logged each window.** A device that keeps up draws 96–100% of its frames. None of these went short:
+- Chromium and Firefox, all cores;
+- the efficiency cores;
+- one efficiency core shared with one or two busy processes;
+- Firefox at 4×;
+- resistFingerprinting's coarse clocks (99.3–100.7%).
+
+Firefox with its content process limited to 1/8 of a core drew 75–89%.
+
+**The levels**, chosen from measurements. Idle on About, 2560×1440@1.5, E-cores, each level fixed:
+
+| Level | What it draws | Chromium | Firefox |
+|---|---|---|---|
+| 0 | as designed | 29.6–34.9% | 33.3–36% |
+| 1 | the black hole at 1 canvas pixel per CSS pixel, like the stars | 23.1–24.9% | 28.7–28.9% |
+| 2 | 15 frames a second | 17.8–17.9% | 20.8–22.3% |
+| 3 | 12 frames a second | 14.8–15.1% | 17.6–18.7% |
+| 4 (floor) | 10 frames a second, 60% of the stars | 10.6–11.7% | 15.4–15.5% |
+
+The brief's order is resolution, then frame rate, then star count.
+- **Resolution.** Only the black hole's is lowered. The stars at 0.5 pixel per CSS pixel cost more than at 1 here: 37% against 24–26% with all cores, 55% against 32% on the E-cores. Scaling a small canvas up 3× is dear for a software compositor.
+- **On 1× screens** level 1 changes nothing and is skipped.
+- **Visual cost.** At level 1 the black hole is visibly softer on 1.5× and 2× screens, so it is not the default.
+
+**In practice** (Firefox, its content process slowed, 2560×1440@1.5, idle):
+
+| Limit | Level after 11 s | Level after 43 s |
+|---|---|---|
+| 1/4 and 1/8 of a core | 0 (it keeps up) | – |
+| 1/12, 1/16, 1/24 of a core | 1 | – |
+| 1/24 of a core | – | 4, still drawing |
+
+In every normal condition of the full run the level stayed at 0, and the numbers are those of step 4. For example:
+- idle Chromium: 22.5–25.2% with all cores, 31–35% on E-cores;
+- deck, Firefox at 4×: 10–11 frames over 20 ms with all cores, 13–17 on E-cores;
+- scroll, Firefox at 4×: 0 with all cores, 2–4 on E-cores.
+
+During a deck slide or a scroll the background is held (step 4), so no window completes and nothing adapts. The frames dropped there are the page's own.
+
+**Kept.** It changes nothing where the device keeps up, and it lets a device that cannot keep up draw a third as much while still moving.

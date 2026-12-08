@@ -18,6 +18,8 @@
 //   --scenes idle,deck,scroll
 //   --runs 2                        repeat every measurement
 //   --no-space                      block space.js (the page without its background)
+//   --level 2                       fix the background's quality level (space.js, "quality"),
+//                                   through localStorage 'space-level'; by default it adapts
 //   --cpus 0-11                     pin the browsers to these CPUs (taskset), e.g. the
 //                                   performance cores of a hybrid CPU, for steadier numbers
 //   --json file                     also write every record as JSON
@@ -65,6 +67,7 @@ const SCENES = list('scenes', 'idle,deck,scroll');
 const RUNS = Number(opt('runs', '2'));
 const NO_SPACE = argv.includes('--no-space');
 const CPUS = opt('cpus', '');
+const LEVEL = opt('level', '');
 const JSON_OUT = opt('json', '');
 
 const SIZE = {
@@ -193,7 +196,7 @@ class Slow {
       }
     }
     fs.mkdirSync(path.join(this.root, 'slow'));
-    const period = 10000;
+    const period = Math.max(10000, 1000 * rate); // the kernel's smallest quota is 1 ms
     fs.writeFileSync(path.join(this.root, 'slow/cpu.max'), `${Math.round(period / rate)} ${period}`);
   }
   // after each load, as Firefox may have started a new content process
@@ -241,6 +244,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
       ...(size.mobile && !isFirefox ? { isMobile: true } : {}),
     });
     if (NO_SPACE) await context.route('**/space.js', (r) => r.abort());
+    if (LEVEL) await context.addInitScript((n) => localStorage.setItem('space-level', n), LEVEL);
     const page = await context.newPage();
     let cdp = null;
     if (!isFirefox) {
@@ -256,7 +260,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
     const record = (scene, ms, a, b, t0, t1, extra) => {
       const c = cpuBetween(a, b, ms);
       const main = t0 === null ? c.pageMainMsPerS : Math.round((t1 - t0) / (ms / 1000) * 10) / 10;
-      records.push({ browser: browserName, size: sizeName, rate, run, space: !NO_SPACE, scene, dpr, cpu: c.cpu, cpuNotMain: c.cpuNotMain, mainMsPerS: main, pageMainCpuMsPerS: c.pageMainMsPerS, ...extra, threads: c.threads });
+      records.push({ browser: browserName, size: sizeName, rate, run, space: !NO_SPACE, level: LEVEL || null, scene, dpr, cpu: c.cpu, cpuNotMain: c.cpuNotMain, mainMsPerS: main, pageMainCpuMsPerS: c.pageMainMsPerS, ...extra, threads: c.threads });
     };
     const load = async (p) => {
       await page.goto(BASE + p);
@@ -264,6 +268,8 @@ async function measure(browserName, sizeName, rate, run, tmp) {
       dpr = await page.evaluate(() => devicePixelRatio);
     };
     let dpr = null; // what the page is told (privacy.resistFingerprinting reports 2)
+    // the background's quality level at the end of a scene (space.js, "quality")
+    const bg = () => NO_SPACE ? null : page.evaluate(() => Number(localStorage.getItem('space-level') || sessionStorage.getItem('space-level') || 0)).catch(() => null);
 
     if (SCENES.includes('idle')) {
       await load('about/');
@@ -271,7 +277,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
       const a = sample(), t0 = await taskTime(), s = Date.now();
       await wait(IDLE_WINDOW);
       const b = sample(), t1 = await taskTime(), ms = Date.now() - s;
-      record('idle', ms, a, b, t0, t1, {});
+      record('idle', ms, a, b, t0, t1, { bg: await bg() });
     }
     if (SCENES.includes('deck')) {
       await load('');
@@ -284,7 +290,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
         await wait(s + (i + 1) * MOVE_GAP - Date.now()); // on a fixed beat, whatever a press takes
       }
       const b = sample(), t1 = await taskTime(), ms = Date.now() - s;
-      record('deck', ms, a, b, t0, t1, { deck, ...(await stopFrames(page)) });
+      record('deck', ms, a, b, t0, t1, { deck, ...(await stopFrames(page)), bg: await bg() });
     }
     if (SCENES.includes('scroll')) {
       await load(SCROLL_PAGE);
@@ -301,7 +307,7 @@ async function measure(browserName, sizeName, rate, run, tmp) {
       }
       const b = sample(), t1 = await taskTime(), ms = Date.now() - s;
       const height = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-      record('scroll', ms, a, b, t0, t1, { scrollable: height, ...(await stopFrames(page)) });
+      record('scroll', ms, a, b, t0, t1, { scrollable: height, ...(await stopFrames(page)), bg: await bg() });
     }
     await context.close();
   } finally {
@@ -354,19 +360,19 @@ const out = [];
 const sys = (f) => read(f).trim() || '?';
 const power = fs.existsSync('/sys/class/power_supply/AC/online') ? (sys('/sys/class/power_supply/AC/online') === '1' ? 'on AC' : 'on battery') : '';
 out.push(`${os.cpus()[0].model}, ${os.cpus().length} threads, governor ${sys('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor')}${power ? ', ' + power : ''}; ${chromium.name()} ${(await chromium.launch().then(async (b) => { const v = b.version(); await b.close(); return v; }))}, ${firefox.name()} ${(await firefox.launch().then(async (b) => { const v = b.version(); await b.close(); return v; }))}.`);
-out.push(`Measured ${new Date().toISOString().slice(0, 10)}, ${RUNS} run(s) each${NO_SPACE ? ', space.js blocked' : ''}${CPUS ? `, pinned to CPUs ${CPUS}` : ''}; ranges are min–max over runs. ${Math.round((Date.now() - started) / 1000)} s in all.`);
+out.push(`Measured ${new Date().toISOString().slice(0, 10)}, ${RUNS} run(s) each${NO_SPACE ? ', space.js blocked' : ''}${LEVEL ? `, background at quality level ${LEVEL}` : ''}${CPUS ? `, pinned to CPUs ${CPUS}` : ''}; ranges are min–max over runs. ${Math.round((Date.now() - started) / 1000)} s in all.`);
 for (const scene of SCENES) {
   out.push('', `**${scene}**`, '');
   const frames = scene !== 'idle';
-  out.push(`| Browser | Size | CPU slowdown | CPU, all processes | … without the page's main thread | Main thread ms/s |${frames ? ' Frames | Over 20 ms | Longest gap ms |' : ''} Busiest threads (first run, % of a core) |`);
-  out.push(`|---|---|---|---|---|---|${frames ? '---|---|---|' : ''}---|`);
+  out.push(`| Browser | Size | CPU slowdown | CPU, all processes | … without the page's main thread | Main thread ms/s |${frames ? ' Frames | Over 20 ms | Longest gap ms |' : ''} Background level at the end | Busiest threads (first run, % of a core) |`);
+  out.push(`|---|---|---|---|---|---|${frames ? '---|---|---|' : ''}---|---|`);
   for (const [key, xs] of rows) {
     if (!key.startsWith(scene + '|')) continue;
     const x = xs[0];
     const threads = Object.entries(x.threads).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(', ');
     let note = scene === 'deck' && x.deck === false ? ' (strips, no deck)' : '';
     if (x.dpr && x.dpr !== SIZE[x.size].deviceScaleFactor) note += ` (page told ratio ${x.dpr})`;
-    out.push(`| ${x.browser} | ${SIZE[x.size].label}${note} | ${x.rate}× | ${span(xs.map((y) => y.cpu))}% | ${span(xs.map((y) => y.cpuNotMain))}% | ${span(xs.map((y) => y.mainMsPerS))} |${frames ? ` ${span(xs.map((y) => y.frames))} | ${span(xs.map((y) => y.over20))} | ${span(xs.map((y) => y.maxGap))} |` : ''} ${threads} |`);
+    out.push(`| ${x.browser} | ${SIZE[x.size].label}${note} | ${x.rate}× | ${span(xs.map((y) => y.cpu))}% | ${span(xs.map((y) => y.cpuNotMain))}% | ${span(xs.map((y) => y.mainMsPerS))} |${frames ? ` ${span(xs.map((y) => y.frames))} | ${span(xs.map((y) => y.over20))} | ${span(xs.map((y) => y.maxGap))} |` : ''} ${span(xs.map((y) => y.bg))} | ${threads} |`);
   }
 }
 console.log(out.join('\n'));

@@ -19,6 +19,8 @@
    - While the page itself moves (a scroll, a slide of the homepage deck), no frames
      are drawn, so the browser's time goes to the page; drawing carries on a moment
      after it is still, where the clock says.
+   - It watches whether it gets the frames it asks for, and draws less where it does
+     not (see "quality" below), down to a floor that still moves.
    (An earlier version drew the starfield on the page's own thread and lagged; one that
    drew the stars as text was dearer still, as browsers lay out and restyle text on the
    page's thread.)
@@ -187,7 +189,7 @@
   // On two canvases (or OffscreenCanvases), from g and the page's colours.
   function painter(sky, hole) {
     var sctx = sky.getContext('2d', { alpha: false }), hctx = hole.getContext('2d');
-    var g, satlas, hatlas, cells, field, grid, shown, blocked, cols, rows;
+    var g, satlas, hatlas, cells, field, grid, shown, blocked, cols, rows, share = 1;
 
     function canvas(w, h) {
       if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -231,7 +233,6 @@
 
       placeHole();
       placeStars();
-      sctx.drawImage(satlas, 0, 0, g.scw, g.sch, 0, 0, sky.width, sky.height); // the page colour
     }
 
     // the black hole's cells, in shadow radii (s) from its centre
@@ -277,8 +278,9 @@
         }
       }
       var scale = Math.max(cols / 64, rows / 24); // the original is 64 by 24
-      field = starfield({ stars: Math.round(60 * DENSITY * (cols * rows) / (64 * 24)), speed: SPEED, shutter: SHUTTER },
+      field = starfield({ stars: Math.round(60 * DENSITY * share * (cols * rows) / (64 * 24)), speed: SPEED, shutter: SHUTTER },
         cols, rows, g.hx * g.sr / g.scw, g.hy * g.sr / g.sch, 10 * scale, blocked);
+      sctx.drawImage(satlas, 0, 0, g.scw, g.sch, 0, 0, sky.width, sky.height); // the page colour
     }
 
     function drawStars(t) {
@@ -323,24 +325,45 @@
         drawStars(t);
         if (all) drawHole(t);
       },
+      // the share of the stars drawn (see quality)
+      stars: function (s) {
+        if (s === share) return;
+        share = s;
+        if (g) placeStars();
+      },
     };
   }
 
   // The animation: each frame is drawn in an animation frame but woken by a timer, so
-  // nothing is woken at every refresh in between. It runs at FPS for as long as the page
-  // is shown, on a fixed beat: when a frame is late, the next comes sooner, and when
-  // frames fall a whole frame behind (a busy device, a sleeping laptop), the beat
-  // restarts from now. It never slows itself down or stops. (An earlier version timed its frames, drew
-  // fewer when they took more than 4ms and stopped below 6 a second; browsers that round
-  // their clocks against fingerprinting, such as LibreWolf, made frames look slow, so
-  // the stars stopped there within seconds.)
-  function animation(draw, raf, caf) {
+  // nothing is woken at every refresh in between. It runs at its frame rate (FPS unless
+  // the quality below says less) for as long as the page is shown, on a fixed beat: when
+  // a frame is late, the next comes sooner, and when frames fall a whole frame behind (a
+  // busy device, a sleeping laptop), the beat restarts from now. It never stops by
+  // itself. (An earlier version timed its frames, drew fewer when they took more than
+  // 4ms and stopped below 6 a second; browsers that round their clocks against
+  // fingerprinting, such as LibreWolf, made frames look slow, so the stars stopped
+  // there within seconds.)
+  // It counts the frames it draws against those due, over windows of WINDOW ms or
+  // more, and hands report() the share drawn in each. No single frame's timing is read,
+  // and a window is long enough for coarse clocks (16.7 or 100 ms) to matter little.
+  // A hold or a change of frame rate starts a new window.
+  var WINDOW = 2500;
+  function animation(draw, raf, caf, report) {
     var running = false, timer = 0, id = 0, step = 1000 / FPS, n = 0, beat = 0, until = 0;
+    var w0 = 0, drawn = 0; // the window: when it started, and the frames drawn since
     function tick() {
       id = 0;
       if (!running) return;
       draw(clock(), n++ % 2 === 0);
       var now = Date.now();
+      if (!w0) {
+        w0 = now;
+        drawn = 0;
+      } else if (++drawn, now - w0 >= WINDOW) {
+        report(drawn * step / (now - w0));
+        w0 = now;
+        drawn = 0;
+      }
       beat += step;
       if (beat < now) beat = now + step;
       timer = setTimeout(queue, Math.max(0, beat - now));
@@ -356,6 +379,7 @@
         if (running) return;
         running = true;
         beat = Date.now();
+        w0 = 0;
         queue();
       },
       stop: function () {
@@ -366,7 +390,8 @@
       },
       // no frames until ms from now; a hold lapses by itself, so the stars can never
       // be left stopped, and the next frame is drawn where the clock says
-      hold: function (ms) { until = Math.max(until, Date.now() + ms); },
+      hold: function (ms) { until = Math.max(until, Date.now() + ms); w0 = 0; },
+      fps: function (f) { if (1000 / f !== step) { step = 1000 / f; w0 = 0; } },
     };
   }
 
@@ -379,8 +404,9 @@
       var m = e.data;
       if (m.canvases) {
         p = painter(m.canvases[0], m.canvases[1]);
-        run = animation(p.draw, raf, caf);
+        run = animation(p.draw, raf, caf, function (share) { self.postMessage({ share: share }); });
       }
+      if (m.quality) { p.stars(m.quality.stars); run.fps(m.quality.fps); }
       if (m.geometry) {
         p.layout(m.geometry, m.colours);
         p.draw(clock(), true);
@@ -422,8 +448,59 @@
   }
   function moving() { return !reduce.matches && doc.visibilityState !== 'hidden'; }
 
+  // ---- quality ------------------------------------------------------------------
+  // The drawing reports, about every WINDOW ms of drawing, the share of its frames it
+  // got drawn. Where frames go missing, the device or the browser cannot keep up, so
+  // it draws less, one level at a time, and never below a floor that still moves:
+  //   0  as designed
+  //   1  the black hole at one canvas pixel per CSS pixel, like the stars (on sharper
+  //      screens; measured, the one resolution that costs less when it is lowered)
+  //   2  15 frames a second
+  //   3  12 frames a second
+  //   4  10 frames a second, with 60% of the stars (the floor)
+  // A window is short if under 85% of its frames were drawn (a busy or slowed device
+  // drew 75-89%; a device that keeps up draws 96-100%, coarse clocks included). Two
+  // short windows in a row go down a level; twelve full ones in a row (half a minute)
+  // go back up one, and a level found too slow again within a minute of going up is
+  // retried twice as late each time. The level is kept for the session, so each page
+  // starts where the last left off. localStorage 'space-level' sets a level and keeps
+  // it there, for measurements and tests.
+  var LEVELS = [
+    { sharp: true, fps: 20, stars: 1 },
+    { sharp: false, fps: 20, stars: 1 },
+    { sharp: false, fps: 15, stars: 1 },
+    { sharp: false, fps: 12, stars: 1 },
+    { sharp: false, fps: 10, stars: 0.6 },
+  ];
+  function stored(store, key) { try { return window[store].getItem(key); } catch (e) { return null; } }
+  var fixed = stored('localStorage', 'space-level');
+  var level = Math.max(0, Math.min(LEVELS.length - 1, parseInt(fixed !== null ? fixed : stored('sessionStorage', 'space-level'), 10) || 0));
+  var short = 0, full = 0, upAfter = 12, wentUp = 0;
+  var screenRatio = function () { return Math.min(window.devicePixelRatio || 1, 2); };
+  function measured(share) {
+    if (fixed !== null) return;
+    if (share < 0.85) { full = 0; if (++short >= 2) setLevel(level + 1); }
+    else { short = 0; if (++full >= upAfter) setLevel(level - 1); }
+  }
+  function setLevel(n) {
+    var down = n > level;
+    if (n === 1 && screenRatio() <= 1) n = down ? 2 : 0; // level 1 would draw what 0 does
+    n = Math.max(0, Math.min(LEVELS.length - 1, n));
+    short = full = 0;
+    if (n === level) return;
+    if (down && Date.now() - wentUp < 6e4) upAfter = Math.min(upAfter * 2, 192);
+    if (!down) wentUp = Date.now();
+    var resize = LEVELS[n].sharp !== LEVELS[level].sharp;
+    level = n;
+    try { window.sessionStorage.setItem('space-level', String(n)); } catch (e) { /* not kept */ }
+    if (resize) { g = null; setup(); }
+    else if (worker) worker.postMessage({ quality: LEVELS[n] });
+    else quality(here, LEVELS[n]);
+  }
+  function quality(drawer, q) { drawer.painter.stars(q.stars); drawer.run.fps(q.fps); }
+
   function setup() {
-    var d = Math.min(window.devicePixelRatio || 1, 2), w = sky.clientWidth, h = sky.clientHeight;
+    var d = Math.min(screenRatio(), LEVELS[level].sharp ? 2 : 1), w = sky.clientWidth, h = sky.clientHeight;
     if (!w || !h) return;
     if (g && d === g.dpr && w === g.W && h === g.H) return; // e.g. a phone's address bar came or went
     var family = window.getComputedStyle(doc.body).fontFamily;
@@ -437,8 +514,9 @@
     hole.style.width = (g.box.x1 - g.box.x0) * g.cw / d + 'px';
     hole.style.height = (g.box.y1 - g.box.y0) * g.ch / d + 'px';
     if (worker) {
-      worker.postMessage({ geometry: g, colours: colours, run: moving() });
+      worker.postMessage({ quality: LEVELS[level], geometry: g, colours: colours, run: moving() });
     } else {
+      quality(here, LEVELS[level]);
       here.painter.layout(g, colours);
       here.painter.draw(clock(), true);
       if (moving()) here.run.start();
@@ -455,7 +533,7 @@
     if (worker) { worker.terminate(); worker = null; }
     mount();
     var p = painter(sky, hole);
-    here = { painter: p, run: animation(p.draw, window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)) };
+    here = { painter: p, run: animation(p.draw, window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window), measured) };
     g = null;
     setup();
   }
@@ -465,6 +543,7 @@
     try {
       worker = new Worker(src);
       worker.addEventListener('error', drawHere);
+      worker.addEventListener('message', function (e) { measured(e.data.share); });
       var off = [sky.transferControlToOffscreen(), hole.transferControlToOffscreen()];
       worker.postMessage({ canvases: off }, off);
       setup();

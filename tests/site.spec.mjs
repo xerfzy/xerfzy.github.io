@@ -160,6 +160,51 @@ test('space background: held while the page scrolls, moving again once it is sti
   expect(c.equals(b), 'moving again once the page is still').toBe(false);
 });
 
+// Where the background does not get the frames it asks for, it draws less, a level at
+// a time, down to a floor that still moves (space.js, "quality"). The worker's reports
+// are stood in for here: a real overload is measured with scripts/perf.mjs.
+test('space background: draws less where frames go missing, down to a floor that still moves', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    const W = window.Worker;
+    window.Worker = function (...a) { const w = new W(...a); window.drawer = w; return w; };
+  });
+  await page.goto('about/');
+  const level = () => page.evaluate(() => sessionStorage.getItem('space-level') || '0');
+  const report = (share, n) => page.evaluate(([share, n]) => {
+    for (let i = 0; i < n; i++) window.drawer.dispatchEvent(new MessageEvent('message', { data: { share } }));
+  }, [share, n]);
+  await report(0.97, 5);
+  expect(await level(), 'full windows change nothing').toBe('0');
+  await report(0.6, 1);
+  expect(await level(), 'one short window is not enough').toBe('0');
+  await report(0.6, 1);
+  expect(await level(), 'two in a row go down a level').toBe('1');
+  await report(0.6, 20);
+  expect(await level(), 'never below the floor').toBe('4');
+  // at the floor it still moves
+  await page.evaluate(() => { for (const el of document.body.children) if (!el.matches('canvas.space')) el.style.visibility = 'hidden'; });
+  await page.waitForTimeout(800);
+  const stars = () => page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 768 } });
+  const a = await stars();
+  await page.waitForTimeout(800);
+  expect((await stars()).equals(a), 'the floor still moves').toBe(false);
+  // the next page starts where this one left off, and full windows bring it back up
+  await page.goto('projects/');
+  expect(await level()).toBe('4');
+  await report(0.99, 11);
+  expect(await level()).toBe('4');
+  await report(0.99, 1);
+  expect(await level(), 'half a minute of full windows goes up a level').toBe('3');
+  // a level set in localStorage stays put (for measurements)
+  await page.evaluate(() => localStorage.setItem('space-level', '0'));
+  await page.goto('about/');
+  await report(0.5, 6);
+  expect(await page.evaluate(() => sessionStorage.getItem('space-level'))).toBe('3');
+  await ctx.close();
+});
+
 // LibreWolf, and Firefox with privacy.resistFingerprinting, round clocks to 16.7 ms and
 // cap pages at 60 frames a second. An earlier version timed its own frames, read them as
 // slow there and stopped the stars within seconds; the background must keep moving.
