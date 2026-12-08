@@ -308,28 +308,35 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
    column, and the arrows slide the rows so the next card moves through the centre.
    Labels stay at the left edge and the cards pass under them.
 
-   The selected card's centre is the centre of the window. Every position is a calc()
-   of the sizes below and two indices that keys.js sets: --i (the current row, counted
-   among the rows shown) on .rows, and --m (the remembered card, counted among the
-   cards shown) on each strip; keys.js also gives the stage's distance from the top of
-   the page (--top), so the rows can find the window's middle. The cards before the
-   remembered one are always small, so its centre is m × (card + gap) + half its own
-   width. The rows above the current one are always short in the same way. Sizes,
-   positions and transforms share one duration and easing, so the selected card stays
+   A move changes only transforms and opacity, which the browser animates without
+   laying out or repainting the page (December 2026; it used to animate heights and
+   widths, which laid out the whole deck on every frame of a move):
+   - Every card has a small slot (an li, --cw by --ch) and every row is --ch tall,
+     whichever card is selected, so a move never changes the layout around them.
+   - The selected card is drawn over its slot, centred on it, at the large size (--bw
+     by --bh). The other cards in its row and the other rows are pushed aside to make
+     room with translate.
+   - keys.js measures the sizes below once (on load, a resize or a search) and sets
+     every position as a transform in pixels: each row's, so the current one is in
+     the middle of the window, each strip's, so its remembered card is in the middle
+     column, and the slots' in the current row. It sets the large card's height
+     (--bh) from its text. (Positions used to be calc()s of indices set on the stage;
+     changing those made the browser restyle every card on every move.)
+   - keys.js animates the large card growing and the last one shrinking with a scale
+     (and the text inside with the inverse, so it does not stretch); see keys.js.
+   Positions and scales share one duration and easing, so the selected card stays
    centred while it grows. */
 .rows.deck {
   --cw: clamp(13.5rem, 13vw, 17rem);           /* small card */
   --ch: 6.5rem;
   /* the card in the centre, never so wide that it reaches under the labels */
   --bw: min(clamp(32rem, 34vw, 42rem), 100vw - 2 * (var(--gutter) + var(--label) + 3rem) - 1rem);
-  /* its height: what its text needs (--need, measured by keys.js), at least 13rem,
-     and never more than fits in the stage around the window's middle */
-  --bh: min(max(13rem, var(--need, 0px)), var(--sh) - 3rem, 100dvh - 2 * var(--top, 7rem) - 1rem);
   --cg: clamp(1rem, 1.4vw, 1.75rem);           /* between cards in a row */
   --rg: 1.25rem;                               /* between rows */
   --label: clamp(11.5rem, 13vw, 15rem);        /* narrow labels, so cards left of the centre show */
   --sh: clamp(26rem, 100dvh - 9.5rem, 60rem);  /* stage height: the window below the header */
-  /* short, and fast at the start, so a move answers the key at once */
+  /* short, and fast at the start, so a move answers the key at once (keys.js has a
+     copy for the cards' scale) */
   --move: 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: flex;
@@ -342,27 +349,39 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   padding-inline: var(--gutter);
   overflow: clip;            /* not hidden: a scroll container would scroll on focus() */
   border: 0;
-  -webkit-mask-image: linear-gradient(transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
-  mask-image: linear-gradient(transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+  /* nothing inside changes the page around it, and nothing outside it is drawn */
+  contain: strict;
 }
+/* the cards fade out at the top and bottom of the stage, under two bands of the page
+   colour (a mask on the stage would have to be redrawn on every frame of a move) */
+.rows.deck::before,
+.rows.deck::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  height: 2.5rem;
+  pointer-events: none;
+}
+.rows.deck::before { top: 0; background: linear-gradient(var(--bg), transparent); }
+.rows.deck::after { bottom: 0; background: linear-gradient(transparent, var(--bg)); }
 .rows.deck .row {
   flex: none;
   display: block;
   height: var(--ch);
   padding: 0;
   border: 0;
-  /* the window's middle, measured from the top of the stage */
-  transform: translateY(calc(50dvh - var(--top, 7rem) - var(--i, 0) * (var(--ch) + var(--rg)) - var(--bh) / 2));
-  transition: transform var(--move), height var(--move);
+  contain: size layout style;
+  transition: transform var(--move);
+  will-change: transform;
 }
-.rows.deck .row.cur { height: var(--bh); }
 .rows.deck .row::before { z-index: 2; top: calc(50% - 1.2rem); height: 2.4rem; }
 .rows.deck .lab {
   position: absolute;
   z-index: 1;
   /* from the window edge to the end of the label column, then a fade, so cards slide
-     under it */
-  inset: 0 auto 0 calc(-1 * var(--gutter));
+     under it; a little taller than the row, so no edge of a card shows above or below */
+  inset: -0.25rem auto -0.25rem calc(-1 * var(--gutter));
   align-self: stretch;       /* abspos boxes take align-self; the wide-screen rule says start */
   width: calc(var(--gutter) + var(--label) + 3rem);
   flex-direction: column;    /* the count goes under the name, which may wrap */
@@ -373,59 +392,100 @@ nav.main a[aria-current="page"] { color: var(--hi); text-decoration: underline; 
   background: linear-gradient(to right, var(--bg) calc(100% - 3rem), transparent);
 }
 .rows.deck .strip {
-  --wm: var(--cw);           /* width of this row's remembered card */
   height: 100%;
   align-items: center;
   gap: var(--cg);
   padding: 0;
   overflow: visible;
   scroll-snap-type: none;
-  /* the strip is as wide as the page's content, which is centred in the window, so
-     its middle is the window's */
-  transform: translateX(calc(50% - var(--m, 0) * (var(--cw) + var(--cg)) - var(--wm) / 2));
   transition: transform var(--move);
+  will-change: transform;
 }
-.rows.deck .row.cur .strip { --wm: var(--bw); }
 /* specific enough to beat the cards-in-view rules above */
 .rows.deck .row .strip > li {
+  position: relative;
   flex: 0 0 var(--cw);
   height: var(--ch);
   scroll-snap-align: none;
-  transition: flex-basis var(--move), height var(--move);
+  contain: size layout style;
+  transition: translate var(--move);
 }
-.rows.deck .row .strip > li:has(> .sel) { flex-basis: var(--bw); height: var(--bh); }
 
 .rows.deck .card {
+  position: absolute;
+  inset: 0;
   min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  contain: strict;
+  transition: none;
+}
+/* the card's text, in a box keys.js adds (display: contents outside the deck), so it
+   can be scaled apart from the card */
+.card .in { display: contents; }
+.rows.deck .card .in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   gap: 0.25rem;
   padding: 0.7rem 1.1rem;
-  overflow: hidden;
-  transition: border-color 0.12s, background-color var(--move);
+  transform-origin: 0 0;     /* the text stays at the card's top left corner */
+}
+/* the card's last colour, faded out by keys.js as a card is selected or let go */
+.rows.deck .card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fg);
+  opacity: 0;
+  pointer-events: none;
 }
 .rows.deck .row:not(.cur) .card:not(:hover) { border-color: var(--line-dim); }
 /* nothing in a card shrinks to fit: a card too small for its text shows it clipped,
    which the browser tests catch */
-.rows.deck .card > * { flex-shrink: 0; }
+.rows.deck .card .in > * { flex-shrink: 0; }
 .rows.deck .card .tt,
 .rows.deck .card .tg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.35; }
-.rows.deck .card:not(.sel)::after { content: none; }
+.rows.deck .card::after { content: none; }
 .rows.deck .card .ds { display: block; max-height: 0; overflow: hidden; opacity: 0; color: var(--fg); font-size: 0.92rem; line-height: 1.5; }
-.rows.deck .card.sel { justify-content: flex-start; gap: 0.35rem; padding: 1.35rem 2.8rem 1.35rem 1.6rem; background: var(--bg); }
-/* the centred card's text is laid out at its final width at once, so keys.js can
-   measure its height while the box is still growing; the box reveals it as it grows */
-.rows.deck .card.sel > * { width: calc(var(--bw) - 4.4rem - 2px); }
-.rows.deck .card.sel .tt { font-size: 1.3rem; -webkit-line-clamp: 3; }
-.rows.deck .card.sel .tg { -webkit-line-clamp: 3; }
-.rows.deck .card.sel .ds {
+/* --bh: what the card's text needs, at least 13rem, and never more than fits in the
+   stage around the window's middle (set by keys.js) */
+.rows.deck .card.sel {
+  inset: calc((var(--ch) - var(--bh, 13rem)) / 2) auto auto calc((var(--cw) - var(--bw)) / 2);
+  width: var(--bw);
+  height: var(--bh, 13rem);
+  background: var(--bg);
+}
+/* the large card's text; keys.js lays out every card this way for a moment to measure
+   how tall each would be (.measure) */
+.rows.deck .card.sel .in,
+.rows.deck.measure .card .in { justify-content: flex-start; gap: 0.35rem; padding: 1.35rem 2.8rem 1.35rem 1.6rem; }
+.rows.deck.measure .card { width: var(--bw); }
+.rows.deck .card.sel .tt,
+.rows.deck.measure .card .tt { font-size: 1.3rem; -webkit-line-clamp: 3; }
+.rows.deck .card.sel .tg,
+.rows.deck.measure .card .tg { -webkit-line-clamp: 3; }
+.rows.deck .card.sel .ds,
+.rows.deck.measure .card .ds {
   max-height: none;
   overflow: visible;
   margin-top: 0.55rem;
   padding-top: 0.85rem;
   border-top: 1px solid var(--rule);
-  opacity: 1;
-  transition: opacity 0.15s 0.05s;
 }
-.rows.deck .card.sel::after { top: 1.35rem; right: 1.2rem; }
+.rows.deck .card.sel .ds { opacity: 1; transition: opacity 0.15s 0.05s; }
+.rows.deck .card.sel .in::after {
+  content: "↗";
+  content: "↗" / "";
+  position: absolute;
+  top: 1.35rem;
+  right: 1.2rem;
+  color: var(--hi);
+  font-size: 0.95rem;
+}
 /* About, the card the deck opens on */
 .me .ds > span { display: block; }
 .me .ds > span + span { margin-top: 0.3rem; }

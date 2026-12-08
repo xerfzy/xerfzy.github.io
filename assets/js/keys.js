@@ -93,10 +93,15 @@
     if (deck) showStage();
     else el.scrollIntoView({ behavior: motion(), block: 'nearest', inline: 'nearest' });
   }
-  // the deck moves the cards itself; the window only needs to show the whole stage
+  // The deck moves the cards itself; the window only needs to show the whole stage.
+  // Where the stage is comes from the deck's measurements (below) and the last scroll
+  // position, so a move does not make the browser lay out the page to answer.
+  var scrolled = window.scrollY;
+  window.addEventListener('scroll', function () { scrolled = window.scrollY; }, { passive: true });
   function showStage() {
-    var r = rowsEl.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) rowsEl.scrollIntoView({ behavior: motion(), block: 'nearest' });
+    if (!size) return;
+    var top = size.top - scrolled;
+    if (top < 0 || top + size.sh > size.vh) rowsEl.scrollIntoView({ behavior: motion(), block: 'nearest' });
   }
   function typing(el) {
     return el && el.closest && el.closest('input, select, textarea, [contenteditable=""], [contenteditable="true"]');
@@ -301,34 +306,166 @@
   var deckQuery = window.matchMedia('(min-width: 64rem) and (hover: hover) and (pointer: fine)');
   var cardsIn = function (r) { return arr(rows[r].querySelectorAll('.card')).filter(visible); };
   var shownRows = function () { return rows.filter(function (row) { return !row.hidden; }); };
+  var cards = [];
   if (mode === 'home') {
     rows = arr(rowsEl.querySelectorAll('.row'));
     // the deck starts each row on its middle card, so every row has cards on both sides
     // of the centre column; the strips start at the first card
     memory = rows.map(function (row, r) { return deckQuery.matches ? Math.floor((cardsIn(r).length - 1) / 2) : 0; });
+    // each card's text goes in a box of its own, which the deck scales apart from the
+    // card (site.css; outside the deck it is display: contents)
+    cards = arr(rowsEl.querySelectorAll('.card'));
+    cards.forEach(function (card) {
+      var inner = doc.createElement('span');
+      inner.className = 'in';
+      while (card.firstChild) inner.appendChild(card.firstChild);
+      card.appendChild(inner);
+    });
   }
 
-  // Height the centred card needs. Its text is already at its final width (site.css),
-  // so this holds while the box is still growing: from the top border to the end of
-  // the last line, plus the bottom padding and border.
-  function need(card) {
-    var last = card.lastElementChild;
-    return Math.ceil(last.offsetTop + last.offsetHeight + parseFloat(window.getComputedStyle(card).paddingBottom) + 2);
-  }
-
-  // Hand the deck its indices (see site.css). `instant` applies them without animation.
-  function layout(instant) {
-    if (instant) rowsEl.classList.add('still');
-    if (deck) {
-      // where the stage starts on the page, so site.css can put the centred card in
-      // the middle of the window (the header above it changes height with the width)
-      rowsEl.style.setProperty('--top', Math.round(rowsEl.getBoundingClientRect().top + window.scrollY) + 'px');
-      if (selected) rowsEl.style.setProperty('--need', need(selected) + 'px');
+  // ---- the deck's measurements ---------------------------------------------------
+  // Read once when the deck is laid out anew (on load, a resize, a search), never on
+  // a move: the slots' size and the gaps between them, the large card's width, the
+  // strips' width, where the stage is, and how tall each card's text is when it is the
+  // large one. For that last, every card is laid out as the large one for a moment
+  // (.measure in site.css); the cards are drawn over their slots, so that changes
+  // nothing around them, and nothing is painted in between.
+  var size = null, needs = [];
+  function measure() {
+    var fresh = !size;
+    if (!fresh && cards.every(function (card, k) { return needs[k] || !visible(card); })) return;
+    rowsEl.classList.add('measure');
+    if (fresh) {
+      var slot = rowsEl.querySelector('.strip > li:not([hidden])');
+      if (!slot) { rowsEl.classList.remove('measure'); return; }
+      // sizes unrounded (offsetWidth rounds), and none of these boxes is scaled now
+      var px = function (el, name) { return parseFloat(window.getComputedStyle(el)[name]) || 0; };
+      var box = function (el) { return el.getBoundingClientRect(); };
+      var stage = box(rowsEl), at = box(slot);
+      size = {
+        rem: px(doc.documentElement, 'fontSize'),
+        top: stage.top + window.scrollY,
+        sh: stage.height,
+        vh: window.innerHeight,
+        sw: box(slot.parentNode).width,
+        cw: at.width,
+        ch: at.height,
+        cg: px(slot.parentNode, 'columnGap'),
+        rg: px(rowsEl, 'rowGap'),
+        bw: box(slot.firstElementChild).width,
+        pad: px(slot.firstElementChild.firstElementChild, 'paddingBottom'),
+      };
+      scrolled = window.scrollY;
+      needs = [];
     }
-    rowsEl.style.setProperty('--i', Math.max(0, shownRows().indexOf(rows[cur.r])));
-    rows.forEach(function (row, r) {
-      var n = cardsIn(r).length;
-      row.querySelector('.strip').style.setProperty('--m', Math.max(0, Math.min(memory[r], n - 1)));
+    // from the top border to the end of the last line, plus the bottom padding and border
+    cards.forEach(function (card, k) {
+      if (needs[k] || !visible(card)) return;
+      var last = card.firstElementChild.lastElementChild;
+      needs[k] = Math.ceil(last.offsetTop + last.offsetHeight + size.pad + 2);
+    });
+    rowsEl.classList.remove('measure');
+  }
+  // the large card's height: what its text needs, at least 13rem, and never more than
+  // fits in the stage around the window's middle
+  function tall(card) {
+    var s = size;
+    return Math.round(Math.min(Math.max(13 * s.rem, needs[cards.indexOf(card)] || 0), s.sh - 3 * s.rem, s.vh - 2 * s.top - s.rem));
+  }
+
+  // ---- the large card grows, the last one shrinks -----------------------------------
+  // Each card is laid out at its new size at once, and then drawn scaled from the size
+  // it had to the new one (FLIP), with the text inside scaled by the inverse so it keeps
+  // its size; the card's edge reveals the text as it grows, as before. The browser runs
+  // these on its compositor, like the slides in site.css, with the same duration and
+  // easing; the keyframes follow that easing in small linear steps, so the card and its
+  // text stay in step. A card still moving when the next key comes starts from where it
+  // is drawn. Its last colour fades out over it (the card's own colour changes at once).
+  var MOVE = 200, STEPS = 12; // --move in site.css: 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)
+  var ease = (function (x1, y1, x2, y2) {
+    var at = function (a1, a2, t) { return 3 * a1 * t * (1 - t) * (1 - t) + 3 * a2 * t * t * (1 - t) + t * t * t; };
+    return function (x) {
+      var lo = 0, hi = 1, t = x;
+      for (var k = 0; k < 24; k++) { t = (lo + hi) / 2; if (at(x1, x2, t) < x) lo = t; else hi = t; }
+      return at(y1, y2, t);
+    };
+  })(0.2, 0.8, 0.2, 1);
+  var flips = [];
+  var still = function () { return reduce.matches || rowsEl.classList.contains('still'); };
+  function shown(f) { // the size f's card is drawn at now
+    var p = ease(Math.min(1, (f.box.currentTime || 0) / MOVE));
+    return { w: f.from.w + (f.to.w - f.from.w) * p, h: f.from.h + (f.to.h - f.from.h) * p };
+  }
+  function flip(card, from, to) {
+    var was = flips.filter(function (f) { return f.card === card; })[0];
+    if (was) { from = shown(was); stopFlip(was); }
+    var sx = from.w / to.w, sy = from.h / to.h;
+    if (Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) return;
+    var box = [], text = [];
+    for (var k = 0; k <= STEPS; k++) {
+      var p = ease(k / STEPS), x = sx + (1 - sx) * p, y = sy + (1 - sy) * p;
+      box.push({ transform: 'scale(' + x + ', ' + y + ')' });
+      text.push({ transform: 'scale(' + 1 / x + ', ' + 1 / y + ')' });
+    }
+    var timing = { duration: MOVE, easing: 'linear' };
+    var f = { card: card, from: from, to: to, box: card.animate(box, timing), text: card.firstElementChild.animate(text, timing) };
+    if (!was) f.fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::before' });
+    f.box.onfinish = function () { stopFlip(f); };
+    flips.push(f);
+  }
+  function stopFlip(f) {
+    f.box.cancel();
+    f.text.cancel();
+    if (f.fade) f.fade.cancel();
+    flips = flips.filter(function (x) { return x !== f; });
+  }
+
+  // Put the deck's rows, strips and slots in place (see site.css), as transforms in
+  // pixels from the measurements. A transform is not inherited, so the browser
+  // restyles only the rows and slots that move, not the cards inside them. `instant`
+  // applies them without animation, measuring the deck first if need be. Outside the
+  // deck the strips have no positions of their own.
+  var written = new WeakMap(); // the values last written, so only changes are written
+  function put(el, name, value) {
+    var w = written.get(el);
+    if (!w) written.set(el, w = {});
+    if (w[name] === value) return;
+    w[name] = value;
+    if (value === null) el.style.removeProperty(name);
+    else el.style.setProperty(name, value);
+  }
+  var strips = rows.map(function (row) { return row.querySelector('.strip'); });
+  function layout(instant) {
+    if (instant) {
+      rowsEl.classList.add('still');
+      flips.slice().forEach(stopFlip);
+    }
+    if (deck && instant) measure();
+    var s = deck && size, shown = shownRows(), i = Math.max(0, shown.indexOf(rows[cur.r]));
+    var bh = s && selected ? tall(selected) : 0;
+    if (selected) put(selected, '--bh', s ? bh + 'px' : null);
+    rows.forEach(function (row, k) {
+      var r = shown.indexOf(row), list = cardsIn(k);
+      var m = Math.max(0, Math.min(memory[k], list.length - 1));
+      if (!s || r < 0) {
+        put(row, 'transform', null);
+        put(strips[k], 'transform', null);
+        arr(strips[k].children).forEach(function (li) { put(li, 'translate', null); });
+        return;
+      }
+      // the current row in the middle of the window; the rows before it move up and
+      // those after it down, by half what the large card adds to its row
+      var side = Math.max(-1, Math.min(1, r - i));
+      put(row, 'transform', 'translateY(' + (s.vh / 2 - s.top - i * (s.ch + s.rg) - s.ch / 2 + side * (bh - s.ch) / 2).toFixed(2) + 'px)');
+      // the remembered card in the middle column (the strip is as wide as the page's
+      // content, which is centred in the window)
+      put(strips[k], 'transform', 'translateX(' + (s.sw / 2 - m * (s.cw + s.cg) - s.cw / 2).toFixed(2) + 'px)');
+      // in the current row, the cards before the selected one move left and those
+      // after it right, by half what the large card adds
+      list.forEach(function (card, j) {
+        var d = r === i ? Math.max(-1, Math.min(1, j - m)) : 0;
+        put(card.parentNode, 'translate', (d * (s.bw - s.cw) / 2).toFixed(2) + 'px 0px');
+      });
     });
     if (instant) {
       void rowsEl.offsetWidth; // apply the new positions now, while transitions are off
@@ -340,7 +477,15 @@
     var list = cardsIn(r);
     if (!list.length) return null;
     c = Math.max(0, Math.min(c, list.length - 1));
-    if (selected) selected.classList.remove('sel');
+    var last = selected;
+    // the scales first: the browser brings the page's style up to date to start an
+    // animation, which costs little while the deck is unchanged
+    if (deck && size && !instant && !still() && last !== list[c]) {
+      var small = { w: size.cw, h: size.ch };
+      if (last) flip(last, { w: size.bw, h: tall(last) }, small);
+      flip(list[c], small, { w: size.bw, h: tall(list[c]) });
+    }
+    if (last) last.classList.remove('sel');
     rows.forEach(function (row, i) { row.classList.toggle('cur', i === r); });
     selected = list[c];
     selected.classList.add('sel');
@@ -359,24 +504,27 @@
   function setDeck() {
     deck = deckQuery.matches;
     rowsEl.classList.toggle('deck', deck);
+    size = null;
     layout(true);
   }
 
   function moveHome(key) {
-    var r = cur.r, c = cur.c, target;
+    var r = cur.r, c = cur.c;
     if (key === 'right' || key === 'left') {
-      var list = cardsIn(r);
-      var next = c + (key === 'right' ? 1 : -1);
-      if (next < 0 || next >= list.length) next = c; // niri does not wrap either
-      target = mark(r, next);
+      c += key === 'right' ? 1 : -1; // niri does not wrap either (clamped below)
     } else {
       var shown = shownRows();
       var i = shown.indexOf(rows[r]) + (key === 'down' ? 1 : -1);
-      if (i < 0 || i >= shown.length) i = shown.indexOf(rows[r]);
-      var nr = rows.indexOf(shown[i]);
-      target = mark(nr, memory[nr]);
+      if (i >= 0 && i < shown.length) r = rows.indexOf(shown[i]);
+      c = memory[r];
     }
-    if (target) reveal(target);
+    var list = cardsIn(r), target = list[Math.max(0, Math.min(c, list.length - 1))];
+    if (!target) return;
+    // Focus first; focusin then selects the card (below). The browser brings the page
+    // up to date before it moves focus, which costs nothing while the deck is as it
+    // was, and lays out the deck's change once, in the next frame.
+    reveal(target);
+    if (target !== selected) markCard(target);
   }
 
   function filter(text) {
@@ -429,6 +577,8 @@
     var resizing = 0;
     window.addEventListener('resize', function () {
       rowsEl.classList.add('still');
+      flips.slice().forEach(stopFlip);
+      size = null;
       window.clearTimeout(resizing);
       resizing = window.setTimeout(function () { layout(true); }, 150);
     });

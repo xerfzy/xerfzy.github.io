@@ -100,6 +100,9 @@ test('black and white whatever the system setting; space background behind every
       }
       return { stray, lit };
     }, png.toString('base64'));
+    // the worker draws a moment after the page loads, later when the machine is busy
+    await expect.poll(async () => (await count(await page.screenshot({ clip: { x: 0, y: 0, width: left, height: 768 } }))).lit,
+      { message: `${colorScheme}: stars are drawn`, timeout: 5000 }).toBeGreaterThan(150);
     const a = await look();
     await page.waitForTimeout(600);
     const b = await look();
@@ -367,7 +370,8 @@ test('homepage deck: the centred card has room for all its text at 1024, 1366 an
       const out = [];
       for (const c of document.querySelectorAll('.rows .card')) {
         c.focus({ preventScroll: true });
-        if ([c, ...c.children].some((e) => e.scrollHeight > e.clientHeight + 1)) out.push(c.querySelector('.tt').textContent.trim());
+        // the card, the box keys.js puts its text in, and each part of the text
+        if ([c, ...c.querySelectorAll('.in, .in > *')].some((e) => e.scrollHeight > e.clientHeight + 1)) out.push(c.querySelector('.tt').textContent.trim());
       }
       return out;
     });
