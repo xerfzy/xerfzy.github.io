@@ -84,3 +84,62 @@ Steps 3–5 are for these.
 - Card borders change brightness at once on a row change, instead of over 0.12 s.
 - The top and bottom 2.5rem of the stage now darken the stars behind the cards too: the mask faded only the cards.
 - At rest the deck matches the old one to within a pixel. The thin card edges that showed under a row's label are gone.
+
+## Step 3: the stars' canvas at a lower resolution
+
+What changed (space.js, `geometry`): the stars' canvas is drawn at up to 1 canvas pixel per CSS pixel (`STARS_RATIO`), and the browser scales it up on sharper screens. The glyph cells keep their size in CSS pixels (8 px on wide screens), so the field, its star count and its motion are the same. The black hole's canvas keeps the screen's resolution.
+
+Ratios 1 and 0.5 were compared, with the same moment drawn in each (screenshots shown to the owner).
+- **Ratio 1** looks nearly the same as before on 1.5× and 2× screens, a little softer. On a 1× screen it is exactly as before. On a phone (2.75×) the 9 px glyphs are softer.
+- **Ratio 0.5** turns `*` and `+` into blobs and `.` into dashes, whether scaled smooth or pixelated. It was no cheaper than ratio 1: scaling the smaller canvas up costs the compositor more.
+
+Idle on About, no slowdown, two runs each:
+
+| | Before (native ratio) | Ratio 1 | Ratio 0.5 |
+|---|---|---|---|
+| Chromium 2560×1440@1.5, all cores | 36.8–39% | 24.4–26.2% | 24.2–27.9% |
+| Chromium 2560×1440@1.5, E-cores | 57.1–57.9% | 32.3–33.1% | 38–39.6% |
+| Firefox 2560×1440@1.5, all cores | 38.4–43.8% | 26.8–28.5% | 27.4–28.7% |
+| Firefox 2560×1440@1.5, E-cores | 53.3–54.7% | 32.8–34.9% | 41.2–41.3% |
+| Chromium 392×751@2.75 (phone) | 14.8–15.1% | 9.5–9.7% | 8.1–9.7% |
+| Firefox 392×751@2.75 (phone) | 17.5–18.2% | 13.5–14.1% | 11.6–12.7% |
+| Chromium 1920×1080@1 | 23.3–23.9% | 21.3–24.5% | 24.8–27% |
+
+**Picked ratio 1.** The full measurement with it, at 2560×1440@1.5:
+
+| | Baseline | Step 2 | Step 3 |
+|---|---|---|---|
+| **All cores** | | | |
+| Idle, Chromium 1× | 35.4–39.1% | – | 22.1–24.9% |
+| Idle, Firefox 1× | 30.7–37.8% | – | 23.4–28.2% |
+| Deck, Chromium 1×: CPU | 60.4–62.3% | 53.6–54.9% | 43.9–45.6% |
+| Deck, Chromium 4×: frames over 20 ms | 0 | 0 | 0 |
+| Deck, Firefox 1×: CPU | 86.3–90.9% | 74.5–74.8% | 58.1–58.6% |
+| Deck, Firefox 4×: frames over 20 ms | 20–23 | 11–13 | 10–14 |
+| Scroll, Chromium 4×: frames over 20 ms | 0 | – | 0 |
+| Scroll, Firefox 4×: frames over 20 ms | 1–3 | – | 2–3 |
+| **E-cores** | | | |
+| Idle, Chromium 1× | 60.6–61.5% | – | 29.9–32.5% |
+| Idle, Firefox 1× | 54.8–57.4% | – | 34.6–35.2% |
+| Deck, Chromium 1×: frames over 20 ms | 42–43 | 6–25 | 0 |
+| Deck, Chromium 4×: frames over 20 ms | 30–31 | 2–6 | 0 |
+| Deck, Firefox 4×: frames over 20 ms | 32–33 | 20–22 | 17–20 |
+| Scroll, Firefox 4×: frames over 20 ms | 17 | – | 15–18 |
+| **Firefox with resistFingerprinting (told ratio 2)** | | | |
+| Idle, 1920×1080@1 | 47–55% | – | 30.7–32.1% |
+| Idle, 2560×1440@1.5 | – | – | 26–27.8% |
+
+**Kept.**
+- Idle cost fell by a third with all cores and by about half on the efficiency cores.
+- Chromium no longer drops deck frames on the efficiency cores.
+- LibreWolf's case improved most. resistFingerprinting tells pages the ratio is 2, so the stars were drawn at 4× the pixels of a 1× screen; at ratio 1 that no longer matters for the stars.
+
+**Not yet met:**
+- Idle under 20% in Chromium: 22–25% with all cores, 30–32.5% on the efficiency cores.
+- Firefox's deck and scrolling at 4× still drop frames: the background's worker shares the limited process with the page.
+
+Steps 4 and 5 are next.
+
+**Visual cost:**
+- Stars are slightly softer on screens sharper than 1×. On a 1× screen nothing changed.
+- On phones the 9 px star glyphs are visibly softer.

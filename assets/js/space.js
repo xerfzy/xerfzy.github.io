@@ -67,6 +67,9 @@
   var SPIN = 0.35;          // radians a second at the disk's inner edge
   var BANDS = 6;            // the disk turns in rings, faster inside (Kepler)
   var FPS = 20;
+  // canvas pixels per CSS pixel for the stars, at most: the stars are drawn at this
+  // resolution and the browser scales the canvas up to the screen's (see geometry)
+  var STARS_RATIO = 1;
   var spin = [];
   for (var b = 0; b < BANDS; b++) spin.push(SPIN * Math.pow(1 + b * (R_OUT - R_IN) / BANDS / R_IN, -1.5));
 
@@ -152,7 +155,11 @@
   // The black hole sits right of the text column on wide screens, lower and dimmer on
   // small ones, where text passes over it; its canvas covers just its box of cells.
   // The stars' cells are twice as tall as wide, the shape the starfield is drawn for,
-  // and larger on wide screens.
+  // and larger on wide screens. The stars' canvas has its own resolution, g.sr canvas
+  // pixels per CSS pixel: the screen's (dpr), up to STARS_RATIO. A full-window canvas
+  // is the dearest part of the page to show, so it is drawn at a lower resolution
+  // than a sharp screen's and scaled up; the stars are small and fast, so it shows
+  // little. The black hole keeps the screen's.
   function geometry(W, H, dpr, family, measure) {
     var wide = W >= 1024;
     var g = { W: W, H: H, dpr: dpr, family: family, dim: wide ? 1 : 0.6, fade: wide ? 1 : 0.6 };
@@ -167,7 +174,8 @@
       y0: Math.max(0, Math.floor((g.hy - 2 * g.hs) * dpr / g.ch)), y1: Math.min(grows, Math.ceil((g.hy + 2 * g.hs) * dpr / g.ch)),
     };
     g.size = wide ? 13 : W >= 640 ? 11 : 9;   // the stars' font (CSS)
-    g.scw = Math.max(1, Math.round(measure(g.size * dpr, '0')));
+    g.sr = Math.min(dpr, STARS_RATIO);
+    g.scw = Math.max(1, Math.round(measure(g.size * g.sr, '0')));
     g.sch = 2 * g.scw;
     return g;
   }
@@ -192,8 +200,8 @@
 
     function layout(geo, colours) {
       g = geo;
-      sky.width = Math.round(g.W * g.dpr);
-      sky.height = Math.round(g.H * g.dpr);
+      sky.width = Math.round(g.W * g.sr);
+      sky.height = Math.round(g.H * g.sr);
       hole.width = (g.box.x1 - g.box.x0) * g.cw; // (which also clears it)
       hole.height = (g.box.y1 - g.box.y0) * g.ch;
 
@@ -212,7 +220,7 @@
       a = satlas.getContext('2d');
       a.fillStyle = grey(colours, 0);
       a.fillRect(0, 0, satlas.width, satlas.height);
-      a.font = g.size * g.dpr + 'px ' + g.family;
+      a.font = g.size * g.sr + 'px ' + g.family;
       a.textAlign = 'center';
       a.textBaseline = 'middle';
       a.fillStyle = grey(colours, g.fade);
@@ -261,13 +269,13 @@
       blocked = new Uint8Array(cols * rows);
       for (var r = 0; r < rows; r++) {
         for (var c = 0; c < cols; c++) {
-          var u = ((c + 0.5) * g.scw / g.dpr - g.hx) / g.hs, v = ((r + 0.5) * g.sch / g.dpr - g.hy) / g.hs;
+          var u = ((c + 0.5) * g.scw / g.sr - g.hx) / g.hs, v = ((r + 0.5) * g.sch / g.sr - g.hy) / g.hs;
           if (Math.hypot(u, v) < 1.6 || Math.hypot(u, v / K) < R_OUT + 0.3) blocked[c + r * cols] = 1;
         }
       }
       var scale = Math.max(cols / 64, rows / 24); // the original is 64 by 24
       field = starfield({ stars: Math.round(60 * DENSITY * (cols * rows) / (64 * 24)), speed: SPEED, shutter: SHUTTER },
-        cols, rows, g.hx * g.dpr / g.scw, g.hy * g.dpr / g.sch, 10 * scale, blocked);
+        cols, rows, g.hx * g.sr / g.scw, g.hy * g.sr / g.sch, 10 * scale, blocked);
     }
 
     function drawStars(t) {
